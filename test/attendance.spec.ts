@@ -177,10 +177,10 @@ describe('attendance: roster, bulk marking (BR-44), QR check-in (BR-45), parent 
   });
 
   it('job: sessions that ended become COMPLETED', async () => {
-    const { session } = await setup();
+    const { session, batch } = await setup();
     ctx.clock.freeze(new Date(session.ends_at.getTime() + 60_000));
     try {
-      expect(await ctx.app.get(AttendanceService).completeEnded()).toBeGreaterThanOrEqual(1);
+      expect(await ctx.app.get(AttendanceService).completeEnded({ batchId: batch.id })).toBeGreaterThanOrEqual(1);
       expect((await ctx.prisma.sessions.findUniqueOrThrow({ where: { id: session.id } })).status).toBe('COMPLETED');
     } finally { ctx.clock.unfreeze(); }
   });

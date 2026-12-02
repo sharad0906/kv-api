@@ -202,8 +202,8 @@ export class AttendanceService {
   }
 
   /** Job (every 15 min): sessions that ended are COMPLETED. */
-  async completeEnded() {
-    const r = await this.prisma.sessions.updateMany({ where: { status: 'SCHEDULED', ends_at: { lt: this.clock.now() } }, data: { status: 'COMPLETED' } });
+  async completeEnded(opts: { batchId?: string } = {}) {
+    const r = await this.prisma.sessions.updateMany({ where: { status: 'SCHEDULED', ends_at: { lt: this.clock.now() }, ...(opts.batchId ? { batch_id: opts.batchId } : {}) }, data: { status: 'COMPLETED' } });
     return r.count;
   }
 }
