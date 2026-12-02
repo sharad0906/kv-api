@@ -31,6 +31,13 @@ export class MockPaymentGateway implements PaymentGateway {
     const base = { orderId: `order_mock_${h}`, paymentId: `pay_mock_${h}` };
     return this.failingMandates.has(mandateId) ? { ...base, status: 'failed', failureReason: 'Mandate debit declined (mock)' } : { ...base, status: 'captured' };
   }
+  readonly payouts: { fundAccountRef: string; amountPaise: number; payoutId: string }[] = [];
+  async payout(fundAccountRef: string, amountPaise: number, receipt: string) {
+    if (fundAccountRef.includes('payoutfail')) throw new Error('Gateway refused the payout (mock)');
+    const payoutId = `pout_mock_${createHash('sha256').update(`${fundAccountRef}:${receipt}:${amountPaise}`).digest('hex').slice(0, 14)}`;
+    this.payouts.push({ fundAccountRef, amountPaise, payoutId });
+    return { payoutId };
+  }
   async cancelMandate(mandateId: string) { this.cancelledMandates.push(mandateId); }
   async refund(gatewayPaymentId: string, amountPaise: number, receipt: string) {
     if (gatewayPaymentId.includes('refundfail')) throw new Error('Gateway refused the refund (mock)');

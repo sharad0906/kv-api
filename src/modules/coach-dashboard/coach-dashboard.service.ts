@@ -10,6 +10,7 @@ import { AppError } from '../../common/problem';
 import { parse } from '../../common/validation';
 import { addMonths, DAY_MS, istDateOf, istToUtc } from '../../domain/time';
 import { AssessmentsService } from '../assessments/assessments.service';
+import { statementLink } from '../payments/statement-link';
 import { PlayersService } from '../players/players.service';
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -182,7 +183,7 @@ export class CoachDashboardService {
       items: await Promise.all(p.items.map(async (r) => ({
         id: r.id, periodStart: r.period_start.toISOString().slice(0, 10), periodEnd: r.period_end.toISOString().slice(0, 10), netPaise: r.net_paise, status: r.status,
         scheduledFor: r.scheduled_for.toISOString().slice(0, 10), paidAt: r.paid_at ? r.paid_at.toISOString() : null,
-        statementUrl: r.statement_key ? await this.storage.presignGet(r.statement_key) : null,
+        statementUrl: r.statement_key ? statementLink(r.id, this.clock.now().getTime()) : null,
       }))),
       nextCursor: p.nextCursor,
     };

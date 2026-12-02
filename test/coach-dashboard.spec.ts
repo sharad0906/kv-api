@@ -85,7 +85,7 @@ describe('coach dashboard, students, assessments due, earnings, payouts (US-DASH
     const l2 = await ctx.http().get(`/v1/coach/payouts?limit=5&cursor=${l.body.nextCursor}`).set(coach.auth).expect(200);
     expect(l2.body.items).toHaveLength(1);
     expect(l2.body.items[0]).toMatchObject({ netPaise: 88, status: 'PAID', periodStart: '2026-01-01' });
-    expect(l2.body.items[0].statementUrl).toMatch(/^http/);
+    expect(l2.body.items[0].statementUrl).toMatch(/\/v1\/files\/statements\//);
     expect(l2.body.nextCursor).toBeNull();
   });
 

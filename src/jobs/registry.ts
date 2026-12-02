@@ -10,6 +10,7 @@ import { RatingsService } from '../modules/assessments/ratings.service';
 import { ReviewsService } from '../modules/reviews/reviews.service';
 import { CoachScoresService } from '../modules/scores/coach-scores.service';
 import { LeaderboardsService } from '../modules/scores/leaderboards.service';
+import { PayoutsService } from '../modules/payments/payouts.service';
 import { SessionsService } from '../modules/batches/sessions.service';
 
 export const SCHEDULED_QUEUE = 'scheduled';
@@ -34,6 +35,7 @@ export const SCHEDULED_JOBS: ScheduledJob[] = [
   { name: 'review-prompts', cron: '0 * * * *', run: (app) => app.get(ReviewsService).promptDue() },
   { name: 'coach-scores', cron: '0 2 * * *', run: (app) => app.get(CoachScoresService).recomputeAll() }, // BR-20 nightly 02:00 IST
   { name: 'leaderboard-snapshots', cron: '0 0 * * 1', run: (app) => app.get(LeaderboardsService).snapshotAll() }, // BR-23 Monday 00:00 IST
+  { name: 'payouts', cron: '0 6 * * 5', run: (app) => app.get(PayoutsService).build() }, // BR-39 Friday 06:00 IST, admin approves
   { name: 'player-ratings', cron: '0 2 * * *', run: (app) => app.get(RatingsService).recomputeAll() }, // BR-22 nightly
   { name: 'badges', cron: '30 2 * * *', run: (app) => app.get(BadgesService).nightly() }, // BR-48 nightly
 ];

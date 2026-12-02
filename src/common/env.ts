@@ -1,6 +1,8 @@
 export const env = {
   get nodeEnv() { return process.env.NODE_ENV ?? 'development'; },
   get isProd() { return (process.env.NODE_ENV ?? 'development') === 'production'; },
+  /** absolute base of this API as clients reach it; used for signed file links (format: uri in the contract) */
+  get publicBaseUrl() { return (process.env.PUBLIC_BASE_URL ?? `http://localhost:${Number(process.env.PORT ?? 3200)}`).replace(/\/$/, ''); },
   get port() { return Number(process.env.PORT ?? 3200); },
   get databaseUrl() { return process.env.DATABASE_URL ?? ''; },
   get redisUrl() { return process.env.REDIS_URL ?? 'redis://localhost:6379'; },

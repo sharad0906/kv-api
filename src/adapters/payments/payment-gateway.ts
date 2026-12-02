@@ -21,6 +21,8 @@ export interface PaymentGateway {
   cancelMandate(mandateId: string): Promise<void>;
   /** Refund to the original payment method. Throws on provider failure. */
   refund(gatewayPaymentId: string, amountPaise: number, receipt: string): Promise<{ refundId: string }>;
+  /** Send a payout to a verified fund account. Settlement arrives later by webhook (POST /webhooks/payouts). */
+  payout(fundAccountRef: string, amountPaise: number, receipt: string): Promise<{ payoutId: string }>;
   /** Verify the signature header over the raw body and parse the event. Throws AppError(401) on a bad signature. */
   verifyWebhook(rawBody: Buffer, signature: string | undefined): GatewayEvent;
   /** Signature a sender would put on `rawBody` (mock/dev tooling and tests only). */
