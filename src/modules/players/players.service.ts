@@ -149,8 +149,12 @@ export class PlayersService {
     const { player, owner } = await this.access(user, id);
     const [dto] = await this.dtos([player]);
     if (owner) return dto;
-    // coach view: no dob, no consent flag, no exact city; display name only (never a phone number)
-    const { dob: _dob, consentsComplete: _c, firstName: _f, lastName: _l, ...rest } = dto as any;
+    return PlayersService.coachView(dto);
+  }
+
+  /** What a coach may see: no dob, no consent flag, no full name; display name only (never a phone number). */
+  static coachView(dto: any) {
+    const { dob: _dob, consentsComplete: _c, firstName: _f, lastName: _l, ...rest } = dto;
     return rest;
   }
 

@@ -102,3 +102,14 @@ export async function makeChild(ctx: TestCtx, parent: { auth: { Authorization: s
   await ctx.http().post(`/v1/players/${c.body.id}/consents`).set(parent.auth).send({ textVersion: '2026-12-01', consents: [{ type: 'DATA_PROCESSING', granted: true }] }).expect(201);
   return c.body as { id: string };
 }
+
+export async function verifyCoach(ctx: TestCtx, coachId: string, sportCode = 'VOLLEYBALL') {
+  await ctx.prisma.coach_sports.update({ where: { coach_id_sport_code: { coach_id: coachId, sport_code: sportCode } }, data: { status: 'VERIFIED', verified_at: new Date() } });
+  await ctx.prisma.coaches.update({ where: { id: coachId }, data: { first_verified_at: new Date() } });
+}
+
+/** IST wall time `daysAhead` days from now (default 2) as ISO instant. */
+export function istInstant(hhmm: string, daysAhead = 2): string {
+  const d = new Date(Date.now() + daysAhead * 86_400_000 + 330 * 60_000).toISOString().slice(0, 10);
+  return new Date(new Date(`${d}T${hhmm}:00Z`).getTime() - 330 * 60_000).toISOString();
+}

@@ -1,4 +1,5 @@
 import { INestApplicationContext } from '@nestjs/common';
+import { BookingsService } from '../modules/bookings/bookings.service';
 import { NotificationsService } from '../modules/notifications/notifications.service';
 import { SessionsService } from '../modules/batches/sessions.service';
 
@@ -16,4 +17,5 @@ export interface ScheduledJob {
 export const SCHEDULED_JOBS: ScheduledJob[] = [
   { name: 'generate-sessions', cron: '0 1 * * *', run: (app) => app.get(SessionsService).generateAll() },
   { name: 'session-reminders', cron: '*/5 * * * *', run: (app) => app.get(NotificationsService).sendSessionReminders() },
+  { name: 'expire-holds', cron: '* * * * *', run: (app) => app.get(BookingsService).expireHolds() },
 ];
