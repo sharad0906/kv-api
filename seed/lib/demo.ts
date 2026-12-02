@@ -220,8 +220,9 @@ export async function seedDemo(prisma: PrismaClient, log: (m: string) => void = 
       else { cycleStart = firstStart; while (addDays(addMonths(cycleStart, 1), -1) < today) cycleStart = addMonths(cycleStart, 1); cycleEnd = addDays(addMonths(cycleStart, 1), -1); }
     } else if (planned === 'PACKAGE') { firstStart = addDays(today, -int(5, 40)); cycleStart = firstStart; cycleEnd = addDays(firstStart, 59); remaining = int(3, 8); }
     else { firstStart = addDays(today, -int(1, 20)); cycleStart = firstStart; remaining = 1; }
+    if (p.userId === id('user:adult:0') && status === 'ACTIVE') firstStart = addDays(today, -80); // demo student: long history so Home shows rating and rank
     if (firstStart < batchStart) firstStart = batchStart;
-    const prop = p.prop;
+    const prop = p.userId === id('user:adult:0') ? 0.95 : p.prop;
     enrolments.push({
       id: eid, batch_id: b.id, player_id: p.id, enrolled_by_user_id: p.userId, status, plan: planned,
       cycle_start: cycleStart ? D(cycleStart) : null, cycle_end: cycleEnd ? D(cycleEnd) : null, sessions_remaining: remaining, waitlist_position: status === 'WAITLISTED' ? ++b.waitlist : null,
@@ -365,6 +366,9 @@ export async function seedDemo(prisma: PrismaClient, log: (m: string) => void = 
   await chunked(venueSports, (c) => prisma.venue_sports.createMany({ data: c, skipDuplicates: true }));
   await chunked(players, (c) => prisma.players.createMany({ data: c, skipDuplicates: true }));
   await chunked(playerSports, (c) => prisma.player_sports.createMany({ data: c, skipDuplicates: true }));
+  const userSportKeys = new Set<string>();
+  const userSports = pRecs.filter((r) => { const k = `${r.userId}|${r.sport}`; if (userSportKeys.has(k)) return false; userSportKeys.add(k); return true; }).map((r) => ({ user_id: r.userId, sport_code: r.sport }));
+  await chunked(userSports, (c) => prisma.user_sports.createMany({ data: c, skipDuplicates: true }));
   await chunked(consents, (c) => prisma.consents.createMany({ data: c, skipDuplicates: true }));
   await chunked(batches, (c) => prisma.batches.createMany({ data: c, skipDuplicates: true }));
   await chunked(schedules, (c) => prisma.batch_schedule.createMany({ data: c, skipDuplicates: true }));
