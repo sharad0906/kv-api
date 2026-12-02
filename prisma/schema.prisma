@@ -1,0 +1,1088 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model spatial_ref_sys {
+  srid      Int     @id
+  auth_name String? @db.VarChar(256)
+  auth_srid Int?
+  srtext    String? @db.VarChar(2048)
+  proj4text String? @db.VarChar(2048)
+}
+
+model academies {
+  id                String    @id @db.Uuid
+  name              String
+  admin_user_id     String    @db.Uuid
+  city_id           String?   @db.Uuid
+  logo_key          String?
+  payout_to_academy Boolean   @default(false)
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+  users             users     @relation(fields: [admin_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cities            cities?   @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coaches           coaches[]
+  payouts           payouts[]
+  venues            venues[]
+}
+
+model analytics_events {
+  id          BigInt   @id @default(autoincrement())
+  user_hash   String?
+  name        String
+  props       Json     @default("{}")
+  occurred_at DateTime @db.Timestamptz(6)
+  received_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model app_config {
+  key        String   @id
+  value      Json
+  updated_by String?  @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model assessment_scores {
+  assessment_id String      @db.Uuid
+  skill_code    String
+  is_custom     Boolean     @default(false)
+  score         Int         @db.SmallInt
+  assessments   assessments @relation(fields: [assessment_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([assessment_id, skill_code])
+}
+
+model assessments {
+  id                String              @id @db.Uuid
+  player_id         String              @db.Uuid
+  coach_id          String              @db.Uuid
+  sport_code        String
+  batch_id          String?             @db.Uuid
+  period_month      DateTime            @db.Date
+  note              String?             @db.VarChar(300)
+  created_at        DateTime            @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime            @default(now()) @db.Timestamptz(6)
+  assessment_scores assessment_scores[]
+  batches           batches?            @relation(fields: [batch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coaches           coaches             @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  players           players             @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports            sports              @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([player_id, sport_code, coach_id, period_month])
+}
+
+model attendance {
+  session_id        String            @db.Uuid
+  player_id         String            @db.Uuid
+  status            attendance_status
+  source            attendance_source
+  marked_by_user_id String?           @db.Uuid
+  marked_at         DateTime          @default(now()) @db.Timestamptz(6)
+  users             users?            @relation(fields: [marked_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  players           players           @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sessions          sessions          @relation(fields: [session_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([session_id, player_id])
+}
+
+model audit_log {
+  id            BigInt   @id @default(autoincrement())
+  actor_user_id String?  @db.Uuid
+  action        String
+  entity_type   String
+  entity_id     String
+  before        Json?
+  after         Json?
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model badges {
+  code          String          @id
+  sport_code    String?
+  label         String
+  rule          Json
+  sports        sports?         @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  player_badges player_badges[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model batch_schedule {
+  id           String   @id @db.Uuid
+  batch_id     String   @db.Uuid
+  weekday      Int      @db.SmallInt
+  start_time   DateTime @db.Time(6)
+  duration_min Int
+  batches      batches  @relation(fields: [batch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model batches {
+  id                     String           @id @db.Uuid
+  coach_id               String           @db.Uuid
+  sport_code             String
+  venue_id               String           @db.Uuid
+  title                  String           @db.VarChar(40)
+  level                  level_type
+  min_age                Int
+  max_age                Int
+  gender                 batch_gender     @default(OPEN)
+  capacity               Int
+  fee_type               fee_type
+  fee_paise              Int
+  package_sessions       Int?
+  package_valid_days     Int?
+  quarterly_enabled      Boolean          @default(false)
+  quarterly_discount_pct Int              @default(0)
+  trial_allowed          Boolean          @default(true)
+  trial_fee_paise        Int              @default(0)
+  custom_skills          Json             @default("[]")
+  start_date             DateTime         @db.Date
+  end_date               DateTime?        @db.Date
+  status                 batch_status     @default(DRAFT)
+  created_at             DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime         @default(now()) @db.Timestamptz(6)
+  assessments            assessments[]
+  batch_schedule         batch_schedule[]
+  coaches                coaches          @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports                 sports           @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  venues                 venues           @relation(fields: [venue_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  enrolments             enrolments[]
+  favourites             favourites[]
+  sessions               sessions[]
+
+  @@index([sport_code, status], map: "batches_search")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model bookings {
+  id                   String                 @id @db.Uuid
+  type                 booking_type
+  player_id            String                 @db.Uuid
+  booked_by_user_id    String                 @db.Uuid
+  coach_id             String                 @db.Uuid
+  sport_code           String
+  session_id           String?                @db.Uuid
+  slot_id              String?                @db.Uuid
+  price_paise          Int                    @default(0)
+  status               booking_status         @default(HELD)
+  hold_expires_at      DateTime?              @db.Timestamptz(6)
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  users                users                  @relation(fields: [booked_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coaches              coaches                @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  players              players                @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sessions             sessions?              @relation(fields: [session_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  slots                slots?                 @relation(fields: [slot_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports               sports                 @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  payments             payments[]
+  reviews              reviews[]
+  session_participants session_participants[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model chat_messages {
+  id             String       @id @db.Uuid
+  thread_id      String       @db.Uuid
+  sender_user_id String       @db.Uuid
+  body           String?
+  image_key      String?
+  masked         Boolean      @default(false)
+  created_at     DateTime     @default(now()) @db.Timestamptz(6)
+  read_at        DateTime?    @db.Timestamptz(6)
+  users          users        @relation(fields: [sender_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  chat_threads   chat_threads @relation(fields: [thread_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([thread_id, created_at], map: "chat_messages_thread")
+}
+
+model chat_threads {
+  id                                           String          @id @db.Uuid
+  coach_id                                     String          @db.Uuid
+  member_user_id                               String          @db.Uuid
+  sport_code                                   String?
+  started_by_user_id                           String          @db.Uuid
+  first_response_at                            DateTime?       @db.Timestamptz(6)
+  last_message_at                              DateTime?       @db.Timestamptz(6)
+  blocked_by_user_id                           String?         @db.Uuid
+  created_at                                   DateTime        @default(now()) @db.Timestamptz(6)
+  chat_messages                                chat_messages[]
+  users_chat_threads_blocked_by_user_idTousers users?          @relation("chat_threads_blocked_by_user_idTousers", fields: [blocked_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coaches                                      coaches         @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_chat_threads_member_user_idTousers     users           @relation("chat_threads_member_user_idTousers", fields: [member_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports                                       sports?         @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  users_chat_threads_started_by_user_idTousers users           @relation("chat_threads_started_by_user_idTousers", fields: [started_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([coach_id, member_user_id])
+}
+
+model cities {
+  id                   String                 @id @db.Uuid
+  name                 String
+  state                String
+  lat                  Decimal                @db.Decimal(9, 6)
+  lng                  Decimal                @db.Decimal(9, 6)
+  is_active            Boolean                @default(true)
+  academies            academies[]
+  players              players[]
+  sport_city_overrides sport_city_overrides[]
+  sport_requests       sport_requests[]
+  users                users[]
+  venues               venues[]
+
+  @@unique([name, state])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model coach_scores {
+  coach_id         String   @db.Uuid
+  sport_code       String
+  score            Int
+  r_reviews        Decimal  @db.Decimal(5, 4)
+  r_retention      Decimal  @db.Decimal(5, 4)
+  r_improvement    Decimal  @db.Decimal(5, 4)
+  r_verification   Decimal  @db.Decimal(5, 4)
+  r_responsiveness Decimal  @db.Decimal(5, 4)
+  review_count     Int
+  review_avg       Decimal? @db.Decimal(3, 2)
+  active_students  Int
+  retention_pct    Int?
+  computed_at      DateTime @default(now()) @db.Timestamptz(6)
+  coaches          coaches  @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports           sports   @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([coach_id, sport_code])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model coach_sports {
+  coach_id         String              @db.Uuid
+  sport_code       String
+  years_coaching   Int
+  playing_level    String?
+  specialisations  String[]            @default([])
+  headline         String?
+  min_age          Int?
+  max_age          Int?
+  status           verification_status @default(DRAFT)
+  rejection_reason String?
+  verified_at      DateTime?           @db.Timestamptz(6)
+  created_at       DateTime            @default(now()) @db.Timestamptz(6)
+  coaches          coaches             @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports           sports              @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([coach_id, sport_code])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model coaches {
+  id                String         @id @db.Uuid
+  user_id           String         @unique @db.Uuid
+  display_name      String
+  bio               String?
+  languages         String[]       @default([])
+  photo_key         String?
+  police_verified   Boolean        @default(false)
+  first_verified_at DateTime?      @db.Timestamptz(6)
+  academy_id        String?        @db.Uuid
+  gstin             String?        @db.VarChar(15)
+  payout_method     String?
+  payout_masked     String?
+  payout_ref        String?
+  payout_verified   Boolean        @default(false)
+  created_at        DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime       @default(now()) @db.Timestamptz(6)
+  assessments       assessments[]
+  batches           batches[]
+  bookings          bookings[]
+  chat_threads      chat_threads[]
+  coach_scores      coach_scores[]
+  coach_sports      coach_sports[]
+  academies         academies?     @relation(fields: [academy_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users             users          @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  credentials       credentials[]
+  favourites        favourites[]
+  payments          payments[]
+  payouts           payouts[]
+  reviews           reviews[]
+  sessions          sessions[]
+  slots             slots[]
+  venues            venues[]
+}
+
+model consents {
+  id             String       @id @db.Uuid
+  player_id      String       @db.Uuid
+  parent_user_id String       @db.Uuid
+  type           consent_type
+  granted        Boolean
+  text_version   String
+  method         String
+  ip             String?      @db.Inet
+  device_id      String?
+  created_at     DateTime     @default(now()) @db.Timestamptz(6)
+  users          users        @relation(fields: [parent_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  players        players      @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([player_id, type, created_at(sort: Desc)], map: "consents_player_type")
+}
+
+model credentials {
+  id         String          @id @db.Uuid
+  coach_id   String          @db.Uuid
+  sport_code String?
+  type       credential_type
+  issuer     String?
+  year       Int?
+  file_key   String
+  verified   Boolean         @default(false)
+  created_at DateTime        @default(now()) @db.Timestamptz(6)
+  coaches    coaches         @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports     sports?         @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model devices {
+  id          String   @id @db.Uuid
+  user_id     String   @db.Uuid
+  platform    String
+  push_token  String
+  app_version String?
+  updated_at  DateTime @default(now()) @db.Timestamptz(6)
+  users       users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([user_id, push_token])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model enrolments {
+  id                   String                 @id @db.Uuid
+  batch_id             String                 @db.Uuid
+  player_id            String                 @db.Uuid
+  enrolled_by_user_id  String                 @db.Uuid
+  status               enrolment_status
+  plan                 String
+  cycle_start          DateTime?              @db.Date
+  cycle_end            DateTime?              @db.Date
+  sessions_remaining   Int?
+  waitlist_position    Int?
+  offer_expires_at     DateTime?              @db.Timestamptz(6)
+  hold_expires_at      DateTime?              @db.Timestamptz(6)
+  autopay_mandate_id   String?
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  batches              batches                @relation(fields: [batch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                users                  @relation(fields: [enrolled_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  players              players                @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payments             payments[]
+  reviews              reviews[]
+  session_participants session_participants[]
+
+  @@index([batch_id, status], map: "enrolments_batch_status")
+}
+
+model favourites {
+  user_id             String   @db.Uuid
+  coach_id            String   @db.Uuid
+  seat_alert_batch_id String?  @db.Uuid
+  created_at          DateTime @default(now()) @db.Timestamptz(6)
+  coaches             coaches  @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  batches             batches? @relation(fields: [seat_alert_batch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users               users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([user_id, coach_id])
+}
+
+model idempotency_keys {
+  key             String   @id
+  user_id         String   @db.Uuid
+  request_hash    String
+  response_status Int?
+  response_body   Json?
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model invoices {
+  id           String   @id @db.Uuid
+  payment_id   String   @unique @db.Uuid
+  number       String   @unique
+  coach_gstin  String?  @db.VarChar(15)
+  amount_paise Int
+  pdf_key      String?
+  issued_at    DateTime @default(now()) @db.Timestamptz(6)
+  payments     payments @relation(fields: [payment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model leaderboard_snapshots {
+  id          String           @id @db.Uuid
+  type        leaderboard_type
+  sport_code  String
+  scope       scope_type
+  scope_value String?
+  segment     String           @default("ALL")
+  taken_at    DateTime         @db.Timestamptz(6)
+  entries     Json
+  sports      sports           @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([type, sport_code, scope, scope_value, segment, taken_at(sort: Desc)], map: "leaderboard_lookup")
+}
+
+model notification_prefs {
+  user_id  String  @db.Uuid
+  category String
+  enabled  Boolean @default(true)
+  users    users   @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([user_id, category])
+}
+
+model notifications {
+  id         String          @id @db.Uuid
+  user_id    String          @db.Uuid
+  event      String
+  title      String
+  body       String
+  deep_link  String?
+  channels   notif_channel[]
+  read_at    DateTime?       @db.Timestamptz(6)
+  created_at DateTime        @default(now()) @db.Timestamptz(6)
+  users      users           @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([user_id, created_at(sort: Desc)], map: "notifications_user")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payments {
+  id                 String          @id @db.Uuid
+  payer_user_id      String          @db.Uuid
+  purpose            payment_purpose
+  enrolment_id       String?         @db.Uuid
+  booking_id         String?         @db.Uuid
+  coach_id           String          @db.Uuid
+  amount_paise       Int
+  commission_paise   Int             @default(0)
+  status             payment_status  @default(CREATED)
+  gateway            String
+  gateway_order_id   String?         @unique
+  gateway_payment_id String?         @unique
+  method             String?
+  failure_reason     String?
+  idempotency_key    String          @unique
+  captured_at        DateTime?       @db.Timestamptz(6)
+  created_at         DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime        @default(now()) @db.Timestamptz(6)
+  invoices           invoices?
+  bookings           bookings?       @relation(fields: [booking_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coaches            coaches         @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  enrolments         enrolments?     @relation(fields: [enrolment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users              users           @relation(fields: [payer_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payout_items       payout_items[]  @ignore
+  refunds            refunds[]
+
+  @@index([coach_id, captured_at], map: "payments_coach_captured")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// The underlying table does not contain a valid unique identifier and can therefore currently not be handled by Prisma Client.
+model payout_items {
+  payout_id    String    @db.Uuid
+  payment_id   String?   @db.Uuid
+  refund_id    String?   @db.Uuid
+  amount_paise Int
+  payments     payments? @relation(fields: [payment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payouts      payouts   @relation(fields: [payout_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  refunds      refunds?  @relation(fields: [refund_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@ignore
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payouts {
+  id                      String         @id @db.Uuid
+  coach_id                String?        @db.Uuid
+  academy_id              String?        @db.Uuid
+  period_start            DateTime       @db.Date
+  period_end              DateTime       @db.Date
+  gross_paise             Int
+  commission_paise        Int
+  gst_on_commission_paise Int
+  refunds_paise           Int
+  net_paise               Int
+  status                  payout_status  @default(PENDING)
+  gateway_payout_id       String?
+  statement_key           String?
+  scheduled_for           DateTime       @db.Date
+  paid_at                 DateTime?      @db.Timestamptz(6)
+  created_at              DateTime       @default(now()) @db.Timestamptz(6)
+  payout_items            payout_items[] @ignore
+  academies               academies?     @relation(fields: [academy_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coaches                 coaches?       @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model player_badges {
+  player_id  String   @db.Uuid
+  badge_code String
+  sport_code String?
+  awarded_at DateTime @default(now()) @db.Timestamptz(6)
+  badges     badges   @relation(fields: [badge_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  players    players  @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports     sports?  @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([player_id, badge_code])
+}
+
+model player_ratings {
+  player_id         String   @db.Uuid
+  sport_code        String
+  rating            Int?
+  mean_skill        Decimal? @db.Decimal(4, 2)
+  verified_factor   Decimal? @db.Decimal(3, 2)
+  attendance_factor Decimal? @db.Decimal(3, 2)
+  computed_at       DateTime @default(now()) @db.Timestamptz(6)
+  players           players  @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports            sports   @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([player_id, sport_code])
+}
+
+model player_sports {
+  player_id  String      @db.Uuid
+  sport_code String
+  level      level_type?
+  attributes Json        @default("{}")
+  created_at DateTime    @default(now()) @db.Timestamptz(6)
+  players    players     @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports     sports      @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([player_id, sport_code])
+}
+
+model players {
+  id                   String                 @id @db.Uuid
+  owner_user_id        String                 @db.Uuid
+  is_self              Boolean
+  first_name           String
+  last_name            String
+  dob                  DateTime               @db.Date
+  gender               gender_type
+  city_id              String?                @db.Uuid
+  avatar_key           String?
+  height_cm            Int?
+  weight_kg            Int?
+  deleted_at           DateTime?              @db.Timestamptz(6)
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  assessments          assessments[]
+  attendance           attendance[]
+  bookings             bookings[]
+  consents             consents[]
+  enrolments           enrolments[]
+  player_badges        player_badges[]
+  player_ratings       player_ratings[]
+  player_sports        player_sports[]
+  cities               cities?                @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                users                  @relation(fields: [owner_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reviews              reviews[]
+  session_participants session_participants[]
+}
+
+model refresh_tokens {
+  id         String    @id @db.Uuid
+  user_id    String    @db.Uuid
+  token_hash String
+  device_id  String?
+  expires_at DateTime  @db.Timestamptz(6)
+  revoked_at DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model refunds {
+  id                   String         @id @db.Uuid
+  payment_id           String         @db.Uuid
+  requested_by_user_id String?        @db.Uuid
+  computed_paise       Int
+  approved_paise       Int?
+  status               refund_status  @default(REQUESTED)
+  reason               String?
+  decision_note        String?
+  gateway_refund_id    String?
+  created_at           DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime       @default(now()) @db.Timestamptz(6)
+  payout_items         payout_items[] @ignore
+  payments             payments       @relation(fields: [payment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                users?         @relation(fields: [requested_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reports {
+  id               String        @id @db.Uuid
+  reporter_user_id String        @db.Uuid
+  target_type      String
+  target_id        String        @db.Uuid
+  reason           String
+  status           report_status @default(OPEN)
+  resolution_note  String?
+  created_at       DateTime      @default(now()) @db.Timestamptz(6)
+  users            users         @relation(fields: [reporter_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reviews {
+  id             String        @id @db.Uuid
+  coach_id       String        @db.Uuid
+  sport_code     String
+  player_id      String        @db.Uuid
+  author_user_id String        @db.Uuid
+  enrolment_id   String?       @db.Uuid
+  booking_id     String?       @db.Uuid
+  stars          Int           @db.SmallInt
+  tags           String[]      @default([])
+  body           String?       @db.VarChar(500)
+  coach_reply    String?       @db.VarChar(300)
+  status         review_status @default(PUBLISHED)
+  editable_until DateTime      @db.Timestamptz(6)
+  created_at     DateTime      @default(now()) @db.Timestamptz(6)
+  users          users         @relation(fields: [author_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  bookings       bookings?     @relation(fields: [booking_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coaches        coaches       @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  enrolments     enrolments?   @relation(fields: [enrolment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  players        players       @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports         sports        @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model session_participants {
+  session_id   String      @db.Uuid
+  player_id    String      @db.Uuid
+  enrolment_id String?     @db.Uuid
+  booking_id   String?     @db.Uuid
+  is_trial     Boolean     @default(false)
+  bookings     bookings?   @relation(fields: [booking_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  enrolments   enrolments? @relation(fields: [enrolment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  players      players     @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sessions     sessions    @relation(fields: [session_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([session_id, player_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model sessions {
+  id                   String                 @id @db.Uuid
+  kind                 session_kind
+  batch_id             String?                @db.Uuid
+  coach_id             String                 @db.Uuid
+  sport_code           String
+  venue_id             String                 @db.Uuid
+  starts_at            DateTime               @db.Timestamptz(6)
+  ends_at              DateTime               @db.Timestamptz(6)
+  status               session_status         @default(SCHEDULED)
+  cancel_reason        String?
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  attendance           attendance[]
+  bookings             bookings[]
+  session_participants session_participants[]
+  batches              batches?               @relation(fields: [batch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coaches              coaches                @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports               sports                 @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  venues               venues                 @relation(fields: [venue_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([coach_id, starts_at], map: "sessions_coach_time")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model slots {
+  id              String      @id @db.Uuid
+  coach_id        String      @db.Uuid
+  sport_code      String
+  venue_id        String      @db.Uuid
+  starts_at       DateTime    @db.Timestamptz(6)
+  duration_min    Int
+  buffer_min      Int         @default(0)
+  price_paise     Int
+  status          slot_status @default(OPEN)
+  repeat_group_id String?     @db.Uuid
+  block_reason    String?
+  created_at      DateTime    @default(now()) @db.Timestamptz(6)
+  bookings        bookings[]
+  coaches         coaches     @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports          sports      @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  venues          venues      @relation(fields: [venue_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([coach_id, starts_at], map: "slots_coach_time")
+}
+
+model sport_city_overrides {
+  sport_code    String
+  city_id       String  @db.Uuid
+  force_enabled Boolean @default(true)
+  cities        cities  @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports        sports  @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([sport_code, city_id])
+}
+
+model sport_requests {
+  id         String   @id @db.Uuid
+  user_id    String?  @db.Uuid
+  sport_code String?
+  sport_name String?
+  city_id    String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  cities     cities?  @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports     sports?  @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  users      users?   @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model sport_skills {
+  sport_code String
+  code       String
+  label      String
+  label_hi   String?
+  sort_order Int
+  optional   Boolean @default(false)
+  active     Boolean @default(true)
+  sports     sports  @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([sport_code, code])
+}
+
+model sports {
+  code                  String                  @id
+  name                  String
+  name_hi               String?
+  abbr                  String                  @db.VarChar(3)
+  color                 String                  @db.Char(7)
+  sort_order            Int
+  enabled               Boolean                 @default(true)
+  venue_types           Json                    @default("[]")
+  attributes            Json                    @default("[]")
+  updated_at            DateTime                @default(now()) @db.Timestamptz(6)
+  assessments           assessments[]
+  badges                badges[]
+  batches               batches[]
+  bookings              bookings[]
+  chat_threads          chat_threads[]
+  coach_scores          coach_scores[]
+  coach_sports          coach_sports[]
+  credentials           credentials[]
+  leaderboard_snapshots leaderboard_snapshots[]
+  player_badges         player_badges[]
+  player_ratings        player_ratings[]
+  player_sports         player_sports[]
+  reviews               reviews[]
+  sessions              sessions[]
+  slots                 slots[]
+  sport_city_overrides  sport_city_overrides[]
+  sport_requests        sport_requests[]
+  sport_skills          sport_skills[]
+  user_sports           user_sports[]
+  venue_sports          venue_sports[]
+}
+
+model uploads {
+  key           String   @id
+  owner_user_id String   @db.Uuid
+  purpose       String
+  content_type  String
+  size_bytes    Int
+  scanned       Boolean  @default(false)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  users         users    @relation(fields: [owner_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model user_roles {
+  user_id    String    @db.Uuid
+  role       role_type
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([user_id, role])
+}
+
+model user_sports {
+  user_id    String @db.Uuid
+  sport_code String
+  sports     sports @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  users      users  @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([user_id, sport_code])
+}
+
+model users {
+  id                                                  String               @id @db.Uuid
+  phone_e164                                          String               @unique @db.VarChar(16)
+  name                                                String?
+  email                                               String?              @db.Citext
+  avatar_key                                          String?
+  language                                            String               @default("en") @db.VarChar(5)
+  city_id                                             String?              @db.Uuid
+  last_active_role                                    role_type?
+  kyc_status                                          kyc_status           @default(NOT_STARTED)
+  kyc_ref                                             String?
+  whatsapp_opt_in                                     Boolean              @default(false)
+  is_suspended                                        Boolean              @default(false)
+  deleted_at                                          DateTime?            @db.Timestamptz(6)
+  created_at                                          DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at                                          DateTime             @default(now()) @db.Timestamptz(6)
+  academies                                           academies[]
+  attendance                                          attendance[]
+  bookings                                            bookings[]
+  chat_messages                                       chat_messages[]
+  chat_threads_chat_threads_blocked_by_user_idTousers chat_threads[]       @relation("chat_threads_blocked_by_user_idTousers")
+  chat_threads_chat_threads_member_user_idTousers     chat_threads[]       @relation("chat_threads_member_user_idTousers")
+  chat_threads_chat_threads_started_by_user_idTousers chat_threads[]       @relation("chat_threads_started_by_user_idTousers")
+  coaches                                             coaches?
+  consents                                            consents[]
+  devices                                             devices[]
+  enrolments                                          enrolments[]
+  favourites                                          favourites[]
+  notification_prefs                                  notification_prefs[]
+  notifications                                       notifications[]
+  payments                                            payments[]
+  players                                             players[]
+  refresh_tokens                                      refresh_tokens[]
+  refunds                                             refunds[]
+  reports                                             reports[]
+  reviews                                             reviews[]
+  sport_requests                                      sport_requests[]
+  uploads                                             uploads[]
+  user_roles                                          user_roles[]
+  user_sports                                         user_sports[]
+  cities                                              cities?              @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model venue_sports {
+  venue_id   String @db.Uuid
+  sport_code String
+  venue_type String
+  sports     sports @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  venues     venues @relation(fields: [venue_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([venue_id, sport_code])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model venues {
+  id             String         @id @db.Uuid
+  owner_coach_id String?        @db.Uuid
+  academy_id     String?        @db.Uuid
+  name           String
+  address        String
+  area           String?
+  city_id        String         @db.Uuid
+  pincode        String?        @db.VarChar(6)
+  lat            Decimal        @db.Decimal(9, 6)
+  lng            Decimal        @db.Decimal(9, 6)
+  facilities     String[]       @default([])
+  photo_keys     String[]       @default([])
+  created_at     DateTime       @default(now()) @db.Timestamptz(6)
+  batches        batches[]
+  sessions       sessions[]
+  slots          slots[]
+  venue_sports   venue_sports[]
+  academies      academies?     @relation(fields: [academy_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cities         cities         @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coaches        coaches?       @relation(fields: [owner_coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([city_id, lat, lng], map: "venues_city_latlng")
+}
+
+enum attendance_source {
+  COACH
+  QR
+  ADMIN
+}
+
+enum attendance_status {
+  PRESENT
+  ABSENT
+  EXCUSED
+}
+
+enum batch_gender {
+  OPEN
+  GIRLS
+  BOYS
+  WOMEN
+  MEN
+}
+
+enum batch_status {
+  DRAFT
+  ACTIVE
+  PAUSED
+  CLOSED
+}
+
+enum booking_status {
+  HELD
+  CONFIRMED
+  COMPLETED
+  NO_SHOW
+  CANCELLED_BY_STUDENT
+  CANCELLED_BY_COACH
+  EXPIRED
+}
+
+enum booking_type {
+  TRIAL
+  ONE_ON_ONE
+}
+
+enum consent_type {
+  DATA_PROCESSING
+  LEADERBOARD_PUBLIC
+  MEDIA_PUBLIC
+}
+
+enum credential_type {
+  NIS
+  SAI
+  FEDERATION_LICENCE
+  PLAYING_CERTIFICATE
+  FIRST_AID
+  POLICE_VERIFICATION
+  OTHER
+}
+
+enum enrolment_status {
+  WAITLISTED
+  OFFERED
+  PENDING_PAYMENT
+  ACTIVE
+  RENEWAL_DUE
+  LAPSED
+  CANCELLED
+  EXPIRED
+}
+
+enum fee_type {
+  MONTHLY
+  PER_SESSION
+  PACKAGE
+}
+
+enum gender_type {
+  MALE
+  FEMALE
+  OTHER
+  UNDISCLOSED
+}
+
+enum kyc_status {
+  NOT_STARTED
+  PENDING
+  PASSED
+  FAILED
+}
+
+enum leaderboard_type {
+  COACH
+  PLAYER
+  ACADEMY
+}
+
+enum level_type {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  ELITE
+}
+
+enum notif_channel {
+  PUSH
+  SMS
+  WHATSAPP
+  INBOX
+}
+
+enum payment_purpose {
+  ENROLMENT
+  TRIAL
+  ONE_ON_ONE
+  RENEWAL
+}
+
+enum payment_status {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum payout_status {
+  PENDING
+  APPROVED
+  PROCESSING
+  PAID
+  FAILED
+}
+
+enum refund_status {
+  REQUESTED
+  PENDING_COACH
+  PENDING_ADMIN
+  APPROVED
+  REJECTED
+  PROCESSED
+  FAILED
+}
+
+enum report_status {
+  OPEN
+  ACTIONED
+  DISMISSED
+}
+
+enum review_status {
+  PUBLISHED
+  FLAGGED
+  HIDDEN
+}
+
+enum role_type {
+  STUDENT
+  PARENT
+  COACH
+  ACADEMY_ADMIN
+  PLATFORM_ADMIN
+}
+
+enum scope_type {
+  CITY
+  STATE
+  INDIA
+}
+
+enum session_kind {
+  BATCH
+  ONE_ON_ONE
+}
+
+enum session_status {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+enum slot_status {
+  OPEN
+  HELD
+  BOOKED
+  BLOCKED
+  CANCELLED
+}
+
+enum verification_status {
+  DRAFT
+  SUBMITTED
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
