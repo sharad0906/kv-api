@@ -20,6 +20,7 @@ import { SlotsModule } from './modules/slots/slots.module';
 import { PlayersModule } from './modules/players/players.module';
 import { EnrolmentsModule } from './modules/enrolments/enrolments.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { StudentModule } from './modules/student/student.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { SearchModule } from './modules/search/search.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -36,7 +37,7 @@ import { ReferenceModule } from './modules/reference/reference.module';
 class CoreModule {}
 
 @Module({
-  imports: [CoreModule, AdaptersModule, NotificationsModule, WebhooksModule, AuthModule, PlayersModule, MeModule, ReferenceModule, CoachModule, VenuesModule, AdminModule, BatchesModule, SlotsModule, ScheduleModule, BookingsModule, SearchModule, EnrolmentsModule, PaymentsModule],
+  imports: [CoreModule, AdaptersModule, NotificationsModule, WebhooksModule, AuthModule, PlayersModule, MeModule, ReferenceModule, CoachModule, VenuesModule, AdminModule, BatchesModule, SlotsModule, ScheduleModule, BookingsModule, SearchModule, EnrolmentsModule, PaymentsModule, StudentModule],
   controllers: [HealthController, DocsController],
   providers: [
     { provide: APP_FILTER, useClass: ProblemFilter },

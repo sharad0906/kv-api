@@ -31,6 +31,7 @@ export const TEMPLATES: Record<string, Template> = {
   SESSION_CANCELLED: sys(['PUSH', 'SMS', 'INBOX'], { smsTemplateId: 'KV_SESSION_CANCELLED' }), // quiet-hour exemption applies when same-day
   BOOKING_CANCELLED_BY_COACH: sys(['PUSH', 'SMS', 'INBOX'], { smsTemplateId: 'KV_SESSION_CANCELLED' }),
   BOOKING_CANCELLED: sys(['PUSH', 'INBOX']),
+  SEAT_OPENED: { channels: ['PUSH', 'INBOX'], category: 'REMINDERS' },
   WAITLIST_OFFER: sys(['PUSH', 'SMS', 'INBOX'], { smsTemplateId: 'KV_WAITLIST_OFFER' }),
   PAYMENT_SUCCESS: { channels: ['PUSH', 'INBOX'], category: 'PAYMENTS' },
   PAYMENT_FAILED: { channels: ['PUSH', 'INBOX'], category: 'PAYMENTS' },

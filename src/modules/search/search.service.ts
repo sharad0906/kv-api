@@ -53,19 +53,21 @@ export class SearchService {
   ) {}
 
   /** US-DISC-01: verified coach-sports near a point, filtered, ranked by BR-55 (or another sort), offset-cursor paginated. */
-  async searchCoaches(query: Record<string, any>) {
-    const q: Q = parse(querySchema, query);
+  /** `opts.coachIds` narrows the search to given coaches and skips BR-01 (used for saved coaches). */
+  async searchCoaches(query: Record<string, any>, opts: { coachIds?: string[]; radiusKm?: number } = {}) {
+    const q: Q = parse(querySchema, { ...query, ...(opts.radiusKm ? { radiusKm: 10 } : {}) });
+    if (opts.radiusKm) q.radiusKm = opts.radiusKm; // internal callers may search wider than the public 2/5/10/20 steps
     const now = this.clock.now();
 
     // BR-01: hide sports that are not live in the city this search is in
     let sportFilter: Set<string> | null = null;
     const cities = await this.prisma.cities.findMany({ where: { is_active: true } });
     const nearest = cities.map((c) => ({ c, d: haversineKm(q.lat, q.lng, Number(c.lat), Number(c.lng)) })).sort((a, b) => a.d - b.d)[0];
-    if (nearest && nearest.d <= NEAREST_CITY_KM) sportFilter = await this.reference.availableSportCodes(nearest.c.id);
+    if (!opts.coachIds && nearest && nearest.d <= NEAREST_CITY_KM) sportFilter = await this.reference.availableSportCodes(nearest.c.id);
     if (q.sportCode && sportFilter && !sportFilter.has(q.sportCode)) return { items: [], nextCursor: null };
 
     const latDeg = q.radiusKm / 111; const lngDeg = q.radiusKm / (111 * Math.max(0.2, Math.cos((q.lat * Math.PI) / 180)));
-    const sportSql = q.sportCode ? Prisma.sql`AND cs.sport_code = ${q.sportCode}` : Prisma.empty;
+    const sportSql = Prisma.sql`${q.sportCode ? Prisma.sql`AND cs.sport_code = ${q.sportCode}` : Prisma.empty} ${opts.coachIds ? Prisma.sql`AND cs.coach_id = ANY(${opts.coachIds}::uuid[])` : Prisma.empty}`;
     const cands = await this.prisma.$queryRaw<Cand[]>`
       SELECT * FROM (
         SELECT cs.coach_id::text AS coach_id, cs.sport_code, cs.headline, cs.years_coaching, cs.specialisations, cs.min_age, cs.max_age,

@@ -163,7 +163,24 @@ export class EnrolmentsService {
         body: `${e.players.first_name} can join ${e.batches.title}. Pay within ${hours} hours to keep the seat.`, deepLink: `khelveer://enrolments/${e.id}`, expiresAt: e.offer_expires_at ?? undefined,
       });
     }
+    await this.alertSeatOpen(batchId);
     return offered.length;
+  }
+
+  /** US-DISC-02: seat alerts are one-shot. Fired when a seat is free and nobody is waiting for it. */
+  private async alertSeatOpen(batchId: string) {
+    const watchers = await this.prisma.favourites.findMany({ where: { seat_alert_batch_id: batchId }, select: { user_id: true, coach_id: true } });
+    if (!watchers.length) return;
+    const batch = await this.prisma.batches.findUnique({ where: { id: batchId } });
+    if (!batch || batch.status !== 'ACTIVE') return;
+    const now = this.clock.now();
+    const rows = await this.prisma.enrolments.findMany({ where: { batch_id: batchId, status: { in: [...SEAT] } }, select: { status: true, hold_expires_at: true } });
+    if (seatsLeft(batch.capacity, rows.map((r) => ({ status: r.status, holdExpiresAt: r.hold_expires_at })), now) <= 0) return;
+    if (await this.prisma.enrolments.count({ where: { batch_id: batchId, status: 'WAITLISTED' } })) return;
+    for (const w of watchers) {
+      const r = await this.prisma.favourites.updateMany({ where: { user_id: w.user_id, coach_id: w.coach_id, seat_alert_batch_id: batchId }, data: { seat_alert_batch_id: null } });
+      if (r.count) await this.notifications.notify({ userId: w.user_id, event: 'SEAT_OPENED', title: 'A seat opened up', body: `${batch.title} has a seat available now.`, deepLink: `khelveer://batches/${batchId}` });
+    }
   }
 
   /** Job body (every minute): expire holds and offers, close stopped renewals at cycle end, hand free seats to the waitlist. */

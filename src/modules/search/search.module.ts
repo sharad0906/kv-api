@@ -6,5 +6,5 @@ import { CoachesPublicService } from './coaches-public.service';
 import { SearchController } from './search.controller';
 import { SearchService } from './search.service';
 
-@Module({ imports: [BatchesModule, VenuesModule, ReferenceModule], controllers: [SearchController], providers: [SearchService, CoachesPublicService] })
+@Module({ imports: [BatchesModule, VenuesModule, ReferenceModule], controllers: [SearchController], providers: [SearchService, CoachesPublicService], exports: [SearchService] })
 export class SearchModule {}
