@@ -8,7 +8,8 @@ import { newId } from '../../common/ids';
 import { AppError } from '../../common/problem';
 import { PrismaService } from '../../common/prisma.service';
 import { parse } from '../../common/validation';
-import { cityDto, maskPhone, playerDto } from './presenters';
+import { cityDto, maskPhone } from './presenters';
+import { PlayersService } from '../players/players.service';
 
 const roleEnum = z.enum(['STUDENT', 'PARENT', 'COACH', 'ACADEMY_ADMIN', 'PLATFORM_ADMIN']);
 export const playerCreateSchema = z.object({
@@ -47,6 +48,7 @@ export class MeService {
     private readonly clock: Clock,
     private readonly cfg: AppConfig,
     @Inject(STORAGE) private readonly storage: Storage,
+    private readonly players: PlayersService,
   ) {}
 
   async get(userId: string) {
@@ -54,30 +56,13 @@ export class MeService {
       where: { id: userId },
       include: { user_roles: true, cities: true },
     });
-    const [sports, players, coach, academy, unread] = await Promise.all([
+    const [sports, playerDtos, coach, academy, unread] = await Promise.all([
       this.prisma.user_sports.findMany({ where: { user_id: userId }, orderBy: { sport_code: 'asc' } }),
-      this.prisma.players.findMany({
-        where: { owner_user_id: userId, deleted_at: null },
-        include: { cities: true, player_sports: true },
-        orderBy: [{ is_self: 'desc' }, { created_at: 'asc' }],
-      }),
+      this.players.listOwned(userId),
       this.prisma.coaches.findUnique({ where: { user_id: userId }, select: { id: true } }),
       this.prisma.academies.findFirst({ where: { admin_user_id: userId }, select: { id: true } }),
       this.prisma.notifications.count({ where: { user_id: userId, read_at: null } }),
     ]);
-    const ids = players.map((p) => p.id);
-    const [ratings, consents] = await Promise.all([
-      this.prisma.player_ratings.findMany({ where: { player_id: { in: ids } } }),
-      this.prisma.consents.findMany({ where: { player_id: { in: ids }, type: 'DATA_PROCESSING' }, orderBy: { created_at: 'desc' } }),
-    ]);
-    const now = this.clock.now();
-    const playerDtos = await Promise.all(players.map(async (p) => {
-      const rmap: Record<string, number | null> = {};
-      ratings.filter((r) => r.player_id === p.id).forEach((r) => (rmap[r.sport_code] = r.rating));
-      const consentOk = consents.find((c) => c.player_id === p.id)?.granted === true;
-      const avatar = p.avatar_key ? await this.storage.presignGet(p.avatar_key) : null;
-      return playerDto({ ...p, city: p.cities, ratings: rmap }, now, avatar, consentOk);
-    }));
     return {
       id: u.id,
       phoneMasked: maskPhone(u.phone_e164),

@@ -17,6 +17,7 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { BatchesModule } from './modules/batches/batches.module';
 import { ScheduleModule } from './modules/schedule/schedule.module';
 import { SlotsModule } from './modules/slots/slots.module';
+import { PlayersModule } from './modules/players/players.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DocsController } from './modules/docs/docs.controller';
 import { HealthController } from './modules/health/health.controller';
@@ -31,7 +32,7 @@ import { ReferenceModule } from './modules/reference/reference.module';
 class CoreModule {}
 
 @Module({
-  imports: [CoreModule, AdaptersModule, NotificationsModule, WebhooksModule, AuthModule, MeModule, ReferenceModule, CoachModule, VenuesModule, AdminModule, BatchesModule, SlotsModule, ScheduleModule],
+  imports: [CoreModule, AdaptersModule, NotificationsModule, WebhooksModule, AuthModule, PlayersModule, MeModule, ReferenceModule, CoachModule, VenuesModule, AdminModule, BatchesModule, SlotsModule, ScheduleModule],
   controllers: [HealthController, DocsController],
   providers: [
     { provide: APP_FILTER, useClass: ProblemFilter },

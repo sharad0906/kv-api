@@ -81,3 +81,24 @@ export function batchBody(venueId: string, extra: any = {}) {
     capacity: 12, feeType: 'MONTHLY', feePaise: 250000, trialAllowed: true, startDate: start, status: 'ACTIVE', ...extra,
   };
 }
+
+/** Parent account with KYC passed and the PARENT role. */
+export async function makeParent(ctx: TestCtx) {
+  const s = await login(ctx);
+  const user = await ctx.prisma.users.findUniqueOrThrow({ where: { phone_e164: `+91${s.phone}` } });
+  await ctx.http().post('/v1/me/roles').set(s.auth).send({ role: 'PARENT' }).expect(201);
+  await ctx.prisma.users.update({ where: { id: user.id }, data: { kyc_status: 'PASSED' } });
+  return { ...s, userId: user.id };
+}
+
+export function childBody(extra: any = {}) {
+  const year = new Date().getUTCFullYear() - 12;
+  return { firstName: 'Ananya', lastName: 'Sharma', dob: `${year}-06-15`, gender: 'FEMALE', ...extra };
+}
+
+/** Child with DATA_PROCESSING consent granted. */
+export async function makeChild(ctx: TestCtx, parent: { auth: { Authorization: string } }, extra: any = {}) {
+  const c = await ctx.http().post('/v1/players').set(parent.auth).send(childBody(extra)).expect(201);
+  await ctx.http().post(`/v1/players/${c.body.id}/consents`).set(parent.auth).send({ textVersion: '2026-12-01', consents: [{ type: 'DATA_PROCESSING', granted: true }] }).expect(201);
+  return c.body as { id: string };
+}
