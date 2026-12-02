@@ -80,6 +80,12 @@ export class ReferenceService {
     }));
   }
 
+  /** BR-01: set of sport codes visible in a city (>= threshold verified coaches, or force-enabled). */
+  async availableSportCodes(cityId: string): Promise<Set<string>> {
+    const rows = await this.sports(cityId);
+    return new Set(rows.filter((r: any) => r.availableInCity).map((r: any) => r.code));
+  }
+
   async createSportRequest(userId: string, body: unknown) {
     const b = parse(sportRequestSchema, body);
     if (b.sportCode && !(await this.prisma.sports.findUnique({ where: { code: b.sportCode } }))) {

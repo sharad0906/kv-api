@@ -1,3 +1,4 @@
+import { TEMPLATES } from '../src/modules/notifications/templates';
 import { batchBody, createTestApp, login, makeChild, makeParent, makeVenueCoach, TestCtx } from './support/app';
 import { expectContract, expectProblem } from './support/contract';
 import { MockPushSender, MockSmsSender, MockWhatsAppSender } from '../src/adapters/mock-senders';
@@ -76,10 +77,9 @@ describe('notifications: channels, prefs, quiet hours, inbox, reminders (PRD §1
     expect(t.sent).toContain('PUSH');
     const off = await login(ctx); // marketing default off -> nothing at all
     const offUser = await ctx.prisma.users.findUniqueOrThrow({ where: { phone_e164: `+91${off.phone}` } });
-    TEMPLATES_MARKETING();
+    (TEMPLATES as any).PROMO_TEST = { channels: ['PUSH', 'INBOX'], category: 'MARKETING' };
     const m = await svc.notify({ userId: offUser.id, event: 'PROMO_TEST', title: 'Promo', body: 'p' });
     expect(m.skipped).toBe(true);
-    function TEMPLATES_MARKETING() { require('../src/modules/notifications/templates').TEMPLATES.PROMO_TEST = { channels: ['PUSH', 'INBOX'], category: 'MARKETING' }; }
   });
 
   it('quiet hours: push deferred to 07:30 via a delayed job; SMS and inbox still immediate; OTP-style/same-day cancellations exempt', async () => {

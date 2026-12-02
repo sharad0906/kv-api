@@ -63,12 +63,12 @@ export async function firstCity(ctx: TestCtx) {
 export const sportBody = { yearsCoaching: 10, playingLevel: 'STATE', specialisations: ['Setter'], minAge: 10, maxAge: 40 };
 
 /** Coach with VOLLEYBALL on the profile and one venue (INDOOR). */
-export async function makeVenueCoach(ctx: TestCtx, name = 'Ravi Kumar') {
+export async function makeVenueCoach(ctx: TestCtx, name = 'Ravi Kumar', geo: { lat: number; lng: number; area?: string } = { lat: 9.97, lng: 76.28 }) {
   const c = await makeCoach(ctx, name);
   const city = await firstCity(ctx);
   await ctx.http().put('/v1/coach/sports/VOLLEYBALL').set(c.auth).send(sportBody).expect(200);
   const v = await ctx.http().post('/v1/venues').set(c.auth).send({
-    name: 'Court One', address: '12 Marine Drive', cityId: city.id, lat: 9.97, lng: 76.28, sports: [{ sportCode: 'VOLLEYBALL', venueType: 'INDOOR' }],
+    name: 'Court One', address: '12 Marine Drive', area: geo.area, cityId: city.id, lat: geo.lat, lng: geo.lng, sports: [{ sportCode: 'VOLLEYBALL', venueType: 'INDOOR' }],
   }).expect(201);
   return { ...c, venueId: v.body.id as string, cityId: city.id };
 }

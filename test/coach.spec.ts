@@ -221,8 +221,13 @@ describe('coach profile, sports, credentials, payout, KYC, verification (US-COAC
     const notes = await ctx.prisma.notifications.findMany({ where: { user_id: c.userId } });
     expect(notes.map((n) => n.event)).toEqual(expect.arrayContaining(['COACH_VERIFIED', 'COACH_REJECTED', 'COACH_INFO_REQUESTED', 'COACH_SUSPENDED']));
 
-    const verified = await ctx.http().get('/v1/admin/verifications?status=VERIFIED&limit=50').set(admin.auth).expect(200);
-    expect(verified.body.items.some((i: any) => i.coach.id === c.coachId)).toBe(true);
+    let found = false; let cursor: string | null = null;
+    for (let page = 0; page < 200 && !found; page++) {
+      const verified: any = await ctx.http().get('/v1/admin/verifications').query({ status: 'VERIFIED', limit: 50, ...(cursor ? { cursor } : {}) }).set(admin.auth).expect(200);
+      found = verified.body.items.some((i: any) => i.coach.id === c.coachId);
+      cursor = verified.body.nextCursor; if (!cursor) break;
+    }
+    expect(found).toBe(true);
     expectProblem(await ctx.http().get('/v1/admin/verifications?status=NOPE').set(admin.auth), 400, 'VALIDATION_FAILED');
     expectProblem(await ctx.http().post(`/v1/admin/verifications/${c.coachId}/TENNIS/decision`).set(admin.auth).send({ decision: 'APPROVE' }), 404, 'NOT_FOUND');
   });

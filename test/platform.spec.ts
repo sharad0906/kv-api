@@ -41,6 +41,7 @@ describe('seed:admin (D-23)', () => {
       const a = await seedAdmin(p); const b = await seedAdmin(p);
       await p.$disconnect();
       expect(a).toBe(b);
+      await ctx.redis.client.del(`rl:otp-send:${ADMIN_PHONE}`, `rl:otp-send:+91${ADMIN_PHONE}`); // the fixed demo phone is shared across runs
       await ctx.http().post('/v1/auth/otp').send({ phone: ADMIN_PHONE }).expect(202);
       const v = await ctx.http().post('/v1/auth/verify').send({ phone: ADMIN_PHONE, otp: '123456' }).expect(200);
       expect(v.body.isNewUser).toBe(false);
