@@ -94,7 +94,7 @@ export class SessionsService {
       await this.notifications.notify({
         userId: p.players.owner_user_id, event: 'SESSION_CANCELLED',
         title: 'Session cancelled', body: `${p.sessions.batches?.title ?? '1-on-1 session'} on ${istDateOf(p.sessions.starts_at)} was cancelled: ${reason}`,
-        deepLink: `khelveer://sessions/${p.session_id}`,
+        deepLink: `khelveer://sessions/${p.session_id}`, sameDay: istDateOf(p.sessions.starts_at) === istDateOf(this.clock.now()),
       });
     }
   }

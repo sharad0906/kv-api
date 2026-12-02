@@ -1,4 +1,5 @@
 import { INestApplicationContext } from '@nestjs/common';
+import { NotificationsService } from '../modules/notifications/notifications.service';
 import { SessionsService } from '../modules/batches/sessions.service';
 
 export const SCHEDULED_QUEUE = 'scheduled';
@@ -14,4 +15,5 @@ export interface ScheduledJob {
 /** AGENTS-BE §6. Every handler is idempotent. Later milestones append their jobs here. */
 export const SCHEDULED_JOBS: ScheduledJob[] = [
   { name: 'generate-sessions', cron: '0 1 * * *', run: (app) => app.get(SessionsService).generateAll() },
+  { name: 'session-reminders', cron: '*/5 * * * *', run: (app) => app.get(NotificationsService).sendSessionReminders() },
 ];
