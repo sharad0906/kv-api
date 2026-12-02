@@ -9,7 +9,7 @@ export async function seedAdmin(prisma: PrismaClient) {
   const user = await prisma.users.upsert({
     where: { phone_e164: phone },
     update: { deleted_at: null, is_suspended: false },
-    create: { id: newId(), phone_e164: phone, name: 'KhelVeer Admin', last_active_role: 'PLATFORM_ADMIN' },
+    create: { id: newId(), phone_e164: phone, name: 'Whistle-Up Admin', last_active_role: 'PLATFORM_ADMIN' },
   });
   await prisma.user_roles.upsert({
     where: { user_id_role: { user_id: user.id, role: 'PLATFORM_ADMIN' } }, update: {}, create: { user_id: user.id, role: 'PLATFORM_ADMIN' },

@@ -99,7 +99,7 @@ export class PaymentsService {
       paymentId: p.id, gateway: p.gateway, gatewayOrderId: p.gateway_order_id, gatewayKeyId: keyId ?? (await this.gateway.createOrder(p.amount_paise, p.id)).keyId,
       amountPaise: p.amount_paise, currency: 'INR',
       mandate: autopayMax ? { maxAmountPaise: autopayMax, frequency: 'MONTHLY' } : null,
-      prefill: { name: self ? `${self.first_name} ${self.last_name}` : 'KhelVeer user', contact: u.phone_e164 },
+      prefill: { name: self ? `${self.first_name} ${self.last_name}` : 'Whistle-Up user', contact: u.phone_e164 },
     };
   }
 
@@ -216,7 +216,7 @@ export class PaymentsService {
     const desc = await this.describe(p);
     const rs = (n: number) => `Rs ${(n / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     return simplePdf([
-      { text: 'KhelVeer', size: 20, bold: true }, { text: 'Tax invoice / receipt', size: 12, gap: 4 },
+      { text: 'Whistle-Up', size: 20, bold: true }, { text: 'Tax invoice / receipt', size: 12, gap: 4 },
       { text: `Invoice no: ${inv.number}`, gap: 18, bold: true }, { text: `Date: ${istDateOf(inv.issued_at)}` },
       { text: `Billed to: ${p.users.phone_e164}`, gap: 8 }, { text: `Coach: ${p.coaches.display_name}` },
       { text: inv.coach_gstin ? `Coach GSTIN: ${inv.coach_gstin} (amount is GST-inclusive)` : 'GST not applicable (unregistered supplier)' },
@@ -236,7 +236,7 @@ export class PaymentsService {
       const sport = b ? await this.prisma.sports.findUnique({ where: { code: b.sport_code } }) : null;
       return `${sport?.name ?? 'Session'} ${p.purpose === 'TRIAL' ? 'trial' : '1-on-1 session'}`;
     }
-    return 'KhelVeer payment';
+    return 'Whistle-Up payment';
   }
 
   private async dto(p: any) {

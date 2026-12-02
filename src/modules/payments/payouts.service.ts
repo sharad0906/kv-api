@@ -172,7 +172,7 @@ export class PayoutsService {
       WHERE i.payout_id = ${id}::uuid ORDER BY at LIMIT 28`;
     const d = (x: Date) => x.toISOString().slice(0, 10);
     return simplePdf([
-      { text: 'KhelVeer', size: 20, bold: true }, { text: 'Payout statement', size: 12, gap: 4 },
+      { text: 'Whistle-Up', size: 20, bold: true }, { text: 'Payout statement', size: 12, gap: 4 },
       { text: `Payee: ${name}`, gap: 16, bold: true }, { text: `Period: ${d(p.period_start)} to ${d(p.period_end)}   Scheduled: ${d(p.scheduled_for)}` },
       { text: `Gross collected: ${rs(p.gross_paise)}`, gap: 12 }, { text: `Platform commission: -${rs(p.commission_paise)}` },
       { text: `GST on commission: -${rs(p.gst_on_commission_paise)}` }, { text: `Refunds: -${rs(p.refunds_paise)}` },

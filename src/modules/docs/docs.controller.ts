@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { Public } from '../../common/auth';
 import { openapiPath } from '../../common/spec-paths';
 
-const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>KhelVeer API</title>
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Whistle-Up API</title>
 <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css"></head><body><div id="ui"></div>
 <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
 <script>SwaggerUIBundle({url:'/v1/docs/openapi.yaml',dom_id:'#ui'})</script></body></html>`;
