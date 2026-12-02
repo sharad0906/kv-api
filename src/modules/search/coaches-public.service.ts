@@ -1,3 +1,4 @@
+import { REVIEW_INCLUDE, reviewDto } from '../reviews/review.presenter';
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { STORAGE, Storage } from '../../adapters/storage/storage';
@@ -116,14 +117,20 @@ export class CoachesPublicService {
     const rows = await this.prisma.reviews.findMany({
       where: { coach_id: id, status: 'PUBLISHED', ...(sport ? { sport_code: sport } : {}),
         ...(cursor ? { OR: [{ created_at: { lt: new Date(cursor.t) } }, { created_at: new Date(cursor.t), id: { lt: String(cursor.id) } }] } : {}) },
-      include: { players: { select: { first_name: true, last_name: true } } }, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: limit + 1,
+      include: REVIEW_INCLUDE, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: limit + 1,
     });
     const page = buildPage(rows, limit, (r) => ({ t: r.created_at.toISOString(), id: r.id }));
+    const where = { coach_id: id, status: 'PUBLISHED' as const, ...(sport ? { sport_code: sport } : {}) };
+    const [agg, tagRows] = await Promise.all([
+      this.prisma.reviews.aggregate({ where, _avg: { stars: true }, _count: true }),
+      this.prisma.reviews.findMany({ where, select: { tags: true } }),
+    ]);
+    const tagCounts: Record<string, number> = {};
+    for (const t of tagRows.flatMap((x) => x.tags)) tagCounts[t] = (tagCounts[t] ?? 0) + 1;
+    const now = this.clock.now();
     return {
-      items: page.items.map((r) => ({
-        id: r.id, stars: r.stars, tags: r.tags, body: r.body ?? null, authorLabel: `${r.players.first_name} ${r.players.last_name.charAt(0)} · verified student`,
-        coachReply: r.coach_reply ?? null, status: r.status, createdAt: r.created_at.toISOString(), editableUntil: r.editable_until.toISOString(),
-      })),
+      items: page.items.map((r) => reviewDto(r, now)),
+      summary: { avg: agg._avg.stars ? Math.round(agg._avg.stars * 100) / 100 : 0, count: agg._count, tagCounts },
       nextCursor: page.nextCursor,
     };
   }
