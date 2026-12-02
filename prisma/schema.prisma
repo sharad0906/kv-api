@@ -280,30 +280,31 @@ model coach_sports {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model coaches {
-  id                String         @id @db.Uuid
-  user_id           String         @unique @db.Uuid
+  id                String           @id @db.Uuid
+  user_id           String           @unique @db.Uuid
   display_name      String
   bio               String?
-  languages         String[]       @default([])
+  languages         String[]         @default([])
   photo_key         String?
-  police_verified   Boolean        @default(false)
-  first_verified_at DateTime?      @db.Timestamptz(6)
-  academy_id        String?        @db.Uuid
-  gstin             String?        @db.VarChar(15)
+  police_verified   Boolean          @default(false)
+  first_verified_at DateTime?        @db.Timestamptz(6)
+  academy_id        String?          @db.Uuid
+  gstin             String?          @db.VarChar(15)
   payout_method     String?
   payout_masked     String?
   payout_ref        String?
-  payout_verified   Boolean        @default(false)
-  created_at        DateTime       @default(now()) @db.Timestamptz(6)
-  updated_at        DateTime       @default(now()) @db.Timestamptz(6)
+  payout_verified   Boolean          @default(false)
+  created_at        DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime         @default(now()) @db.Timestamptz(6)
   assessments       assessments[]
   batches           batches[]
   bookings          bookings[]
   chat_threads      chat_threads[]
   coach_scores      coach_scores[]
   coach_sports      coach_sports[]
-  academies         academies?     @relation(fields: [academy_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users             users          @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coach_time_off    coach_time_off[]
+  academies         academies?       @relation(fields: [academy_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users             users            @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   credentials       credentials[]
   favourites        favourites[]
   payments          payments[]
@@ -480,7 +481,7 @@ model payments {
   coaches            coaches         @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   enrolments         enrolments?     @relation(fields: [enrolment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users              users           @relation(fields: [payer_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  payout_items       payout_items[]  @ignore
+  payout_items       payout_items[] @ignore
   refunds            refunds[]
 
   @@index([coach_id, captured_at], map: "payments_coach_captured")
@@ -867,28 +868,44 @@ model venue_sports {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model venues {
-  id             String         @id @db.Uuid
-  owner_coach_id String?        @db.Uuid
-  academy_id     String?        @db.Uuid
+  id             String           @id @db.Uuid
+  owner_coach_id String?          @db.Uuid
+  academy_id     String?          @db.Uuid
   name           String
   address        String
   area           String?
-  city_id        String         @db.Uuid
-  pincode        String?        @db.VarChar(6)
-  lat            Decimal        @db.Decimal(9, 6)
-  lng            Decimal        @db.Decimal(9, 6)
-  facilities     String[]       @default([])
-  photo_keys     String[]       @default([])
-  created_at     DateTime       @default(now()) @db.Timestamptz(6)
+  city_id        String           @db.Uuid
+  pincode        String?          @db.VarChar(6)
+  lat            Decimal          @db.Decimal(9, 6)
+  lng            Decimal          @db.Decimal(9, 6)
+  facilities     String[]         @default([])
+  photo_keys     String[]         @default([])
+  created_at     DateTime         @default(now()) @db.Timestamptz(6)
   batches        batches[]
+  coach_time_off coach_time_off[]
   sessions       sessions[]
   slots          slots[]
   venue_sports   venue_sports[]
-  academies      academies?     @relation(fields: [academy_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  cities         cities         @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  coaches        coaches?       @relation(fields: [owner_coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  academies      academies?       @relation(fields: [academy_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cities         cities           @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coaches        coaches?         @relation(fields: [owner_coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([city_id, lat, lng], map: "venues_city_latlng")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model coach_time_off {
+  id         String   @id @db.Uuid
+  coach_id   String   @db.Uuid
+  venue_id   String?  @db.Uuid
+  starts_at  DateTime @db.Timestamptz(6)
+  ends_at    DateTime @db.Timestamptz(6)
+  reason     String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  coaches    coaches  @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  venues     venues?  @relation(fields: [venue_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([coach_id, starts_at], map: "coach_time_off_coach_time")
 }
 
 enum attendance_source {

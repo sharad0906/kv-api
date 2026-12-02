@@ -1,0 +1,17 @@
+import { INestApplicationContext } from '@nestjs/common';
+import { SessionsService } from '../modules/batches/sessions.service';
+
+export const SCHEDULED_QUEUE = 'scheduled';
+export const TZ = 'Asia/Kolkata';
+
+export interface ScheduledJob {
+  name: string;
+  /** cron pattern evaluated in Asia/Kolkata */
+  cron: string;
+  run: (app: INestApplicationContext) => Promise<unknown>;
+}
+
+/** AGENTS-BE §6. Every handler is idempotent. Later milestones append their jobs here. */
+export const SCHEDULED_JOBS: ScheduledJob[] = [
+  { name: 'generate-sessions', cron: '0 1 * * *', run: (app) => app.get(SessionsService).generateAll() },
+];

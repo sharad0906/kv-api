@@ -62,6 +62,19 @@ export class CoachService {
     return c;
   }
 
+  /** Venue must be usable by this coach (own, or shared by their academy) and offer the sport. Throws 422 otherwise. */
+  async assertVenueForSport(coach: { id: string; academy_id: string | null }, venueId: string, sportCode: string) {
+    const v = await this.prisma.venues.findFirst({
+      where: { id: venueId, OR: [{ owner_coach_id: coach.id }, ...(coach.academy_id ? [{ academy_id: coach.academy_id }] : [])] },
+      include: { venue_sports: true },
+    });
+    if (!v) throw new AppError('VALIDATION_FAILED', 'Unknown venue', 422, [{ field: 'venueId', message: 'not one of your venues' }]);
+    if (!v.venue_sports.some((x) => x.sport_code === sportCode)) {
+      throw new AppError('VALIDATION_FAILED', 'Venue does not offer this sport', 422, [{ field: 'venueId', message: `venue does not offer ${sportCode}` }]);
+    }
+    return v;
+  }
+
   async createProfile(user: AuthUser, body: unknown) {
     const b = parse(profileSchema, body);
     const u = await this.prisma.users.findUniqueOrThrow({ where: { id: user.id } });
