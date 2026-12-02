@@ -11,18 +11,20 @@ export interface TestCtx { app: INestApplication; prisma: PrismaService; redis: 
 
 export async function createTestApp(): Promise<TestCtx> {
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = mod.createNestApplication();
+  const app = mod.createNestApplication({ rawBody: true });
   configureApp(app);
   await app.init();
   const redis = app.get(RedisService);
   return { app, prisma: app.get(PrismaService), redis, clock: app.get(Clock), http: () => request(app.getHttpServer()) };
 }
 
-let counter = 0;
-/** Unique valid Indian mobile per call (test isolation without truncating the DB). */
+const used = new Set<string>();
+/** Unique valid Indian mobile per call; random so parallel jest workers never collide. */
 export function testPhone(): string {
-  counter += 1;
-  return `7${String(Date.now()).slice(-6)}${String(counter).padStart(3, '0')}`.slice(0, 10);
+  for (;;) {
+    const p = `${6 + Math.floor(Math.random() * 4)}${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`;
+    if (!used.has(p) && !p.startsWith('9000000')) { used.add(p); return p; }
+  }
 }
 
 export async function login(ctx: TestCtx, phone = testPhone()) {
@@ -31,4 +33,29 @@ export async function login(ctx: TestCtx, phone = testPhone()) {
   return { phone, ...res.body, auth: { Authorization: `Bearer ${res.body.accessToken}` } } as {
     phone: string; accessToken: string; refreshToken: string; isNewUser: boolean; auth: { Authorization: string };
   };
+}
+
+export async function makeAdmin(ctx: TestCtx) {
+  const s = await login(ctx);
+  const u = await ctx.prisma.users.findUniqueOrThrow({ where: { phone_e164: `+91${s.phone}` } });
+  await ctx.prisma.user_roles.create({ data: { user_id: u.id, role: 'PLATFORM_ADMIN' } });
+  return { ...s, userId: u.id };
+}
+
+export const BIO = 'Former state-level volleyball player with ten years of coaching experience across school and club teams in Kochi.';
+
+export async function makeCoach(ctx: TestCtx, name = 'Ravi Kumar') {
+  const s = await login(ctx);
+  const res = await ctx.http().post('/v1/coach/profile').set(s.auth).send({ displayName: name }).expect(201);
+  const user = await ctx.prisma.users.findUniqueOrThrow({ where: { phone_e164: `+91${s.phone}` } });
+  return { ...s, coachId: res.body.id as string, userId: user.id };
+}
+
+export async function upload(ctx: TestCtx, auth: { Authorization: string }, purpose: string, contentType = 'image/png') {
+  const r = await ctx.http().post('/v1/uploads').set(auth).send({ purpose, contentType, sizeBytes: 1000 }).expect(201);
+  return r.body.key as string;
+}
+
+export async function firstCity(ctx: TestCtx) {
+  return (await ctx.http().get('/v1/cities')).body[0] as { id: string };
 }

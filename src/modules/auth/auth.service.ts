@@ -59,7 +59,12 @@ export class AuthService {
     let user = await this.prisma.users.findUnique({ where: { phone_e164: e164 }, include: { user_roles: true } });
     if (user?.deleted_at || user?.is_suspended) throw new AppError('UNAUTHORIZED', 'Account unavailable', 401);
     if (!user) {
-      user = await this.prisma.users.create({ data: { id: newId(), phone_e164: e164 }, include: { user_roles: true } });
+      try {
+        user = await this.prisma.users.create({ data: { id: newId(), phone_e164: e164 }, include: { user_roles: true } });
+      } catch (e: any) {
+        if (e?.code !== 'P2002') throw e; // concurrent first login for the same number: use the winner's row
+        user = await this.prisma.users.findUniqueOrThrow({ where: { phone_e164: e164 }, include: { user_roles: true } });
+      }
     }
     return this.issue(user.id, deviceId, user.user_roles.length === 0);
   }
