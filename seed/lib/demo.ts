@@ -9,7 +9,7 @@ import { CITIES, cityId, seedReference } from './ref';
 /** PRD section 16 demo data. Deterministic (fixed PRNG seed, derived ids); dates are relative to "now". Run once per database. */
 const NS = '3d8f2b7a-1c64-4e0a-9d2e-5a7b6c8d9e01';
 const id = (k: string) => uuidV5(`demo:${k}`, NS);
-export const DEMO_LOGINS = { student: '9000000001', parent: '9000000002', coach: '9000000003', admin: '9000000009' };
+export const DEMO_LOGINS = { student: '9000000001', parent: '9000000002', coach: '9000000003', freshStudent: '9000000004', freshCoach: '9000000005', admin: '9000000009' };
 
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const rand = rng(20261201);
@@ -37,6 +37,7 @@ async function chunked(rows: any[], fn: (c: any[]) => Promise<unknown>, size = 1
 export async function seedDemo(prisma: PrismaClient, log: (m: string) => void = () => undefined) {
   await seedReference(prisma);
   const adminId = await seedAdmin(prisma);
+  await seedFreshLogins(prisma);
   if (await prisma.users.findUnique({ where: { phone_e164: `+91${DEMO_LOGINS.coach}` } })) { log('demo data already present: nothing to do (reset the database to reseed)'); return { skipped: true }; }
 
   const now = new Date();
@@ -394,3 +395,31 @@ export async function seedDemo(prisma: PrismaClient, log: (m: string) => void = 
 }
 
 function addDaysDate(d: Date, n: number) { return new Date(d.getTime() + n * 86_400_000); }
+
+/** Idempotent extras (also applied to existing DBs): a brand-new student and a not-yet-verified coach with no activity. */
+export async function seedFreshLogins(prisma: PrismaClient) {
+  const now = new Date();
+  const city = cityId('Kochi');
+  const mkUser = async (phone: string, name: string, role: 'STUDENT' | 'COACH', kyc: 'NOT_STARTED' | 'PASSED') => {
+    const uid = uuidV5(`demo:user:fresh:${phone}`, NS);
+    const u = await prisma.users.upsert({
+      where: { phone_e164: `+91${phone}` }, update: { deleted_at: null, is_suspended: false },
+      create: { id: uid, phone_e164: `+91${phone}`, name, city_id: city, last_active_role: role, kyc_status: kyc, created_at: now, updated_at: now },
+    });
+    await prisma.user_roles.upsert({ where: { user_id_role: { user_id: u.id, role } }, update: {}, create: { user_id: u.id, role } });
+    await prisma.user_sports.upsert({ where: { user_id_sport_code: { user_id: u.id, sport_code: 'BADMINTON' } }, update: {}, create: { user_id: u.id, sport_code: 'BADMINTON' } });
+    return u.id;
+  };
+  const sid = await mkUser(DEMO_LOGINS.freshStudent, 'Nisha Pillai', 'STUDENT', 'NOT_STARTED');
+  const pid = uuidV5('demo:player:fresh:student', NS);
+  const dob = new Date(now); dob.setUTCFullYear(dob.getUTCFullYear() - 24);
+  await prisma.players.upsert({ where: { id: pid }, update: {}, create: { id: pid, owner_user_id: sid, is_self: true, first_name: 'Nisha', last_name: 'Pillai', dob, gender: 'FEMALE', city_id: city, created_at: now, updated_at: now } });
+  await prisma.player_sports.upsert({ where: { player_id_sport_code: { player_id: pid, sport_code: 'BADMINTON' } }, update: {}, create: { player_id: pid, sport_code: 'BADMINTON', level: 'BEGINNER', attributes: {} } });
+  const cuid = await mkUser(DEMO_LOGINS.freshCoach, 'Meera Nair', 'COACH', 'NOT_STARTED');
+  const cid = uuidV5('demo:coach:fresh', NS);
+  await prisma.coaches.upsert({
+    where: { user_id: cuid }, update: {},
+    create: { id: cid, user_id: cuid, display_name: 'Meera Nair', bio: 'Meera Nair has coached badminton for six years across school and club teams in Kochi, working with beginners and juniors.'.padEnd(120, ' '), languages: ['English', 'Malayalam'], created_at: now, updated_at: now },
+  });
+  await prisma.coach_sports.upsert({ where: { coach_id_sport_code: { coach_id: cid, sport_code: 'BADMINTON' } }, update: {}, create: { coach_id: cid, sport_code: 'BADMINTON', years_coaching: 6, playing_level: 'DISTRICT', specialisations: [], status: 'DRAFT' } });
+}
