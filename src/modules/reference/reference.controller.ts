@@ -1,0 +1,12 @@
+import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { AuthUser, CurrentUser, Public } from '../../common/auth';
+import { ReferenceService } from './reference.service';
+
+@Controller()
+export class ReferenceController {
+  constructor(private readonly ref: ReferenceService) {}
+  @Public() @Get('cities') cities() { return this.ref.cities(); }
+  @Public() @Get('sports') sports(@Query('cityId') cityId?: string) { return this.ref.sports(cityId); }
+  @Post('sport-requests') @HttpCode(201) sportRequest(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.ref.createSportRequest(u.id, b); }
+  @Post('uploads') @HttpCode(201) upload(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.ref.presignUpload(u.id, b); }
+}
