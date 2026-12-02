@@ -4,6 +4,7 @@ import { NotificationsService } from '../modules/notifications/notifications.ser
 import { EnrolmentsService } from '../modules/enrolments/enrolments.service';
 import { RefundsService } from '../modules/payments/refunds.service';
 import { RenewalsService } from '../modules/payments/renewals.service';
+import { AttendanceService } from '../modules/attendance/attendance.service';
 import { SessionsService } from '../modules/batches/sessions.service';
 
 export const SCHEDULED_QUEUE = 'scheduled';
@@ -24,4 +25,5 @@ export const SCHEDULED_JOBS: ScheduledJob[] = [
   { name: 'expire-enrolments', cron: '* * * * *', run: (app) => app.get(EnrolmentsService).expireDue() },
   { name: 'renewals', cron: '0 9 * * *', run: (app) => app.get(RenewalsService).run() },
   { name: 'refunds', cron: '* * * * *', run: (app) => app.get(RefundsService).runPending() },
+  { name: 'complete-sessions', cron: '*/15 * * * *', run: (app) => app.get(AttendanceService).completeEnded() },
 ];
