@@ -5,7 +5,7 @@ import { env } from './common/env';
 import { configureApp } from './setup';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bodyParser: true, logger: ['error', 'warn', 'log'] });
+  const app = await NestFactory.create(AppModule, { bodyParser: true, rawBody: true, logger: ['error', 'warn', 'log'] });
   configureApp(app);
   app.enableShutdownHooks();
   await app.listen(env.port);
