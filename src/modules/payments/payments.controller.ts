@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
 import { AuthUser, CurrentUser, Public } from '../../common/auth';
 import { env } from '../../common/env';
 import { Idempotent } from '../../common/idempotency';
@@ -13,6 +13,9 @@ export class PaymentsController {
   createOrder(@CurrentUser() u: AuthUser, @Body() b: unknown, @Headers('idempotency-key') key: string) { return this.payments.createOrder(u, b, key); }
   @Get('payments/:paymentId') get(@CurrentUser() u: AuthUser, @Param('paymentId', new ParseUUIDPipe()) id: string) { return this.payments.get(u, id); }
   @Get('me/payments') mine(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.payments.listMine(u, q); }
+
+  @Delete('autopay/mandates/:enrolmentId') @HttpCode(204)
+  async cancelMandate(@CurrentUser() u: AuthUser, @Param('enrolmentId', new ParseUUIDPipe()) id: string) { await this.payments.cancelMandate(u, id); }
 
   @Get('invoices/:invoiceId/pdf')
   async invoice(@CurrentUser() u: AuthUser, @Param('invoiceId', new ParseUUIDPipe()) id: string, @Res() res: any) {

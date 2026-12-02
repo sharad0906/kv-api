@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { AppError } from '../../common/problem';
-import { FundAccount, GatewayEvent, GatewayOrder, PaymentGateway, PayoutTarget } from './payment-gateway';
+import { FundAccount, GatewayEvent, GatewayOrder, MandateCharge, PaymentGateway, PayoutTarget } from './payment-gateway';
 
 export function maskPayout(t: PayoutTarget): string {
   if (t.method === 'BANK') return `XXXX${t.accountNumber.slice(-4)}`;
@@ -19,6 +19,24 @@ export class MockPaymentGateway implements PaymentGateway {
     return { ref, masked: maskPayout(t), verified: !bad };
   }
 
+  /** Test/dev switches: mandate ids listed here fail their next charge; gateway payment ids containing 'refundfail' cannot be refunded. */
+  readonly failingMandates = new Set<string>();
+  readonly refunded: { gatewayPaymentId: string; amountPaise: number }[] = [];
+  readonly cancelledMandates: string[] = [];
+  async createMandate(enrolmentId: string, maxAmountPaise: number) {
+    return { mandateId: `mandate_mock_${createHash('sha256').update(`${enrolmentId}:${maxAmountPaise}`).digest('hex').slice(0, 14)}` };
+  }
+  async chargeMandate(mandateId: string, amountPaise: number, receipt: string): Promise<MandateCharge> {
+    const h = createHash('sha256').update(`${mandateId}:${receipt}:${amountPaise}`).digest('hex').slice(0, 14);
+    const base = { orderId: `order_mock_${h}`, paymentId: `pay_mock_${h}` };
+    return this.failingMandates.has(mandateId) ? { ...base, status: 'failed', failureReason: 'Mandate debit declined (mock)' } : { ...base, status: 'captured' };
+  }
+  async cancelMandate(mandateId: string) { this.cancelledMandates.push(mandateId); }
+  async refund(gatewayPaymentId: string, amountPaise: number, receipt: string) {
+    if (gatewayPaymentId.includes('refundfail')) throw new Error('Gateway refused the refund (mock)');
+    this.refunded.push({ gatewayPaymentId, amountPaise });
+    return { refundId: `rfnd_mock_${createHash('sha256').update(`${gatewayPaymentId}:${receipt}:${amountPaise}`).digest('hex').slice(0, 14)}` };
+  }
   private get secret() { return process.env.PAYMENT_WEBHOOK_SECRET ?? 'mock-payment-secret'; }
   async createOrder(amountPaise: number, receipt: string): Promise<GatewayOrder> {
     return { orderId: `order_mock_${createHash('sha256').update(`${receipt}:${amountPaise}`).digest('hex').slice(0, 14)}`, keyId: process.env.PAYMENT_KEY_ID ?? 'rzp_test_mockkey' };

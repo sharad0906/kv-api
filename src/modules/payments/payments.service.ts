@@ -76,14 +76,17 @@ export class PaymentsService {
     const target = b.enrolmentId ? { enrolment_id: b.enrolmentId } : { booking_id: b.bookingId };
     // one open order per target: a retry with a new key resumes it; a failed one starts a fresh order
     const open = await this.prisma.payments.findFirst({ where: { ...target, status: { in: ['CREATED', 'AUTHORIZED'] } }, orderBy: { created_at: 'desc' } });
-    if (open) return this.orderDto(open.id, user, autopayMax);
-    if (await this.prisma.payments.count({ where: { ...target, status: 'CAPTURED' } })) throw new AppError('CONFLICT', 'Already paid', 409);
+    if (open) {
+      if (open.autopay_requested !== !!autopayMax) await this.prisma.payments.update({ where: { id: open.id }, data: { autopay_requested: !!autopayMax } });
+      return this.orderDto(open.id, user, autopayMax);
+    }
+    if (purpose !== 'RENEWAL' && await this.prisma.payments.count({ where: { ...target, status: 'CAPTURED' } })) throw new AppError('CONFLICT', 'Already paid', 409);
 
     const id = newId();
     const order = await this.gateway.createOrder(amount, id);
     await this.prisma.payments.create({ data: {
       id, payer_user_id: user.id, purpose, ...target, coach_id: coachId, amount_paise: amount, status: 'CREATED', gateway: 'razorpay',
-      gateway_order_id: order.orderId, idempotency_key: `${user.id}:${idemKey}`, created_at: now, updated_at: now,
+      gateway_order_id: order.orderId, idempotency_key: `${user.id}:${idemKey}`, autopay_requested: !!autopayMax, created_at: now, updated_at: now,
     } });
     return this.orderDto(id, user, autopayMax, order.keyId);
   }
@@ -131,7 +134,10 @@ export class PaymentsService {
     await this.createInvoice(p.id, p.coaches.gstin, p.amount_paise, now);
     await this.notifications.notify({ userId: p.payer_user_id, event: 'PAYMENT_SUCCESS', title: 'Payment received', body: `We received your payment of Rs ${(p.amount_paise / 100).toFixed(2)}.`, deepLink: this.link(p) });
     try {
-      if (p.enrolment_id) await this.enrolments.confirm(p.enrolment_id);
+      if (p.enrolment_id) {
+        await this.enrolments.confirm(p.enrolment_id);
+        if (p.autopay_requested) await this.createMandate(p.enrolment_id, p.amount_paise, p.payer_user_id);
+      }
       if (p.booking_id) await this.bookings.confirm(p.booking_id);
     } catch (e: any) {
       // money was taken but the seat/slot is gone (hold ran out and someone else got it): queue a full refund for BE-26 to process
@@ -140,6 +146,23 @@ export class PaymentsService {
       await this.prisma.audit_log.create({ data: { action: 'PAYMENT_UNFULFILLED', entity_type: 'payment', entity_id: p.id, after: { code: e.code }, created_at: now } });
       await this.notifications.notify({ userId: p.payer_user_id, event: 'PAYMENT_FAILED', title: 'We could not reserve your spot', body: 'Your payment arrived after the hold ended and the spot was taken. A full refund is on its way.', deepLink: this.link(p) });
     }
+  }
+
+  /** US-PAY-02: the payer opted in, so register a UPI AutoPay mandate (max = 1.2 x fee) once the first payment is captured. */
+  private async createMandate(enrolmentId: string, amount: number, userId: string) {
+    const e = await this.prisma.enrolments.findUnique({ where: { id: enrolmentId } });
+    if (!e || e.autopay_mandate_id) return;
+    const m = await this.gateway.createMandate(enrolmentId, Math.round(amount * 1.2));
+    await this.prisma.enrolments.update({ where: { id: enrolmentId }, data: { autopay_mandate_id: m.mandateId, updated_at: this.clock.now() } });
+    await this.notifications.notify({ userId, event: 'AUTOPAY_ACTIVATED', title: 'UPI AutoPay is on', body: 'Your monthly fee will be debited automatically. You can cancel anytime from Payments.', deepLink: `khelveer://enrolments/${enrolmentId}` });
+  }
+
+  /** DELETE /autopay/mandates/{enrolmentId} */
+  async cancelMandate(user: AuthUser, enrolmentId: string) {
+    const e = await this.prisma.enrolments.findUnique({ where: { id: enrolmentId }, include: { players: true } });
+    if (!e || e.players.owner_user_id !== user.id || !e.autopay_mandate_id) throw new AppError('NOT_FOUND', 'No active AutoPay for this enrolment', 404);
+    await this.gateway.cancelMandate(e.autopay_mandate_id);
+    await this.prisma.enrolments.update({ where: { id: enrolmentId }, data: { autopay_mandate_id: null, updated_at: this.clock.now() } });
   }
 
   private link(p: { enrolment_id: string | null; booking_id: string | null; id: string }) {

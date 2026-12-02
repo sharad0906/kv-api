@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import { Hooks } from '../../common/hooks';
 import { AppConfig } from '../../common/app-config.service';
 import { AuthUser } from '../../common/auth';
 import { Clock } from '../../common/clock';
@@ -199,6 +200,7 @@ export class BatchesService {
       const cutoff = new Date(new Date(`${addDays(s.endDate!, 1)}T00:00:00Z`).getTime() - 330 * 60_000); // first instant after endDate (IST)
       const late = await this.prisma.sessions.findMany({ where: { batch_id: id, status: 'SCHEDULED', starts_at: { gte: cutoff } }, select: { id: true } });
       await this.sessions.cancelSessions(late.map((x) => x.id), s.reason ?? 'Batch closed');
+      await Hooks.emit('batch.closed', id); // BR-38: refund the unused portion automatically (BE-26)
     }
     return this.dto(id);
   }

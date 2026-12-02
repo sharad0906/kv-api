@@ -2,6 +2,8 @@ import { INestApplicationContext } from '@nestjs/common';
 import { BookingsService } from '../modules/bookings/bookings.service';
 import { NotificationsService } from '../modules/notifications/notifications.service';
 import { EnrolmentsService } from '../modules/enrolments/enrolments.service';
+import { RefundsService } from '../modules/payments/refunds.service';
+import { RenewalsService } from '../modules/payments/renewals.service';
 import { SessionsService } from '../modules/batches/sessions.service';
 
 export const SCHEDULED_QUEUE = 'scheduled';
@@ -20,4 +22,6 @@ export const SCHEDULED_JOBS: ScheduledJob[] = [
   { name: 'session-reminders', cron: '*/5 * * * *', run: (app) => app.get(NotificationsService).sendSessionReminders() },
   { name: 'expire-holds', cron: '* * * * *', run: (app) => app.get(BookingsService).expireHolds() },
   { name: 'expire-enrolments', cron: '* * * * *', run: (app) => app.get(EnrolmentsService).expireDue() },
+  { name: 'renewals', cron: '0 9 * * *', run: (app) => app.get(RenewalsService).run() },
+  { name: 'refunds', cron: '* * * * *', run: (app) => app.get(RefundsService).runPending() },
 ];

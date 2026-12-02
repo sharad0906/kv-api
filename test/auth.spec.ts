@@ -24,6 +24,18 @@ describe('auth (US-AUTH-01)', () => {
     expectProblem(await ctx.http().post('/v1/auth/otp').send({ phone }), 429, 'RATE_LIMITED');
   });
 
+  it('D-59: OTP_RATE_LIMIT_DISABLED lifts the send limit in mock mode only', async () => {
+    const phone = testPhone();
+    process.env.OTP_RATE_LIMIT_DISABLED = 'true';
+    try {
+      for (let i = 0; i < 6; i++) await ctx.http().post('/v1/auth/otp').send({ phone }).expect(202);
+      process.env.ADAPTER_MODE = 'live'; // ignored outside mock mode
+      const fresh = testPhone();
+      for (let i = 0; i < 3; i++) await ctx.http().post('/v1/auth/otp').send({ phone: fresh }).expect(202);
+      expectProblem(await ctx.http().post('/v1/auth/otp').send({ phone: fresh }), 429, 'RATE_LIMITED');
+    } finally { delete process.env.OTP_RATE_LIMIT_DISABLED; process.env.ADAPTER_MODE = 'mock'; }
+  });
+
   it('verifies the mock OTP, creates the user, and flags isNewUser', async () => {
     const phone = testPhone();
     await ctx.http().post('/v1/auth/otp').send({ phone }).expect(202);

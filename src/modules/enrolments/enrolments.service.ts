@@ -123,7 +123,13 @@ export class EnrolmentsService {
         const rows = await tx.enrolments.findMany({ where: { batch_id: e.batch_id, status: { in: [...SEAT] } }, select: { status: true, hold_expires_at: true } });
         if (seatsLeft(e.batches.capacity, rows.map((r) => ({ status: r.status, holdExpiresAt: r.hold_expires_at })), now) <= 0) throw new AppError('SEAT_UNAVAILABLE', 'The seat was released and is no longer free', 409);
       }
-      await tx.enrolments.update({ where: { id: e.id }, data: { status: 'ACTIVE', hold_expires_at: null, offer_expires_at: null, waitlist_position: null, updated_at: now } });
+      let cycle: { cycle_start?: Date; cycle_end?: Date | null; sessions_remaining?: number | null } = {};
+      if (wasRenewal && e.cycle_end) { // renewal: the next cycle starts the day after the old one ends
+        const start = addDays(dateStr(e.cycle_end), 1);
+        const c = cycleFor(e.batches, e.plan as Plan, start);
+        cycle = { cycle_start: new Date(`${start}T00:00:00Z`), cycle_end: c.cycleEnd ? new Date(`${c.cycleEnd}T00:00:00Z`) : null, sessions_remaining: c.sessions };
+      }
+      await tx.enrolments.update({ where: { id: e.id }, data: { status: 'ACTIVE', hold_expires_at: null, offer_expires_at: null, waitlist_position: null, ...cycle, updated_at: now } });
     });
     if (!wasRenewal) await this.activated(e.id);
     else await this.sessions.syncParticipants(e.batch_id, e.id);

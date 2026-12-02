@@ -1,3 +1,4 @@
+import { env } from '../../common/env';
 import { Inject, Injectable } from '@nestjs/common';
 import { createHash, timingSafeEqual } from 'crypto';
 import { AppConfig } from '../../common/app-config.service';
@@ -12,6 +13,8 @@ import { ACCESS_TTL_SEC, REFRESH_TTL_DAYS, TokenService } from './token.service'
 const OTP_DEFAULTS = { ttlSeconds: 300, maxSendsPer15Min: 3, maxVerifyAttempts: 5 };
 const RESEND_AFTER_SECONDS = 30;
 /** Per-IP ceiling per 15 min (AUTH_IP_LIMIT_MULTIPLIER lets tests/CI behind one NAT raise it). */
+/** D-59: E2E reruns may switch the send/IP throttles off, but only with mock adapters (ignored in live mode). Per-OTP verify attempts always apply. */
+const throttlesOff = () => process.env.OTP_RATE_LIMIT_DISABLED === 'true' && env.adapterMode === 'mock';
 const ipLimit = (base: number) => base * Number(process.env.AUTH_IP_LIMIT_MULTIPLIER ?? 1);
 
 export const toE164 = (phone: string) => `+91${phone}`;
@@ -30,8 +33,10 @@ export class AuthService {
 
   async sendOtp(phone: string, ip: string) {
     const otp = await this.cfg.get('OTP', OTP_DEFAULTS);
-    await this.redis.hit(`rl:otp-ip:${ip}`, ipLimit(30), 15 * 60, 'Too many OTP requests from this network');
-    await this.redis.hit(`rl:otp-send:${phone}`, otp.maxSendsPer15Min, 15 * 60, 'Too many OTP requests for this number');
+    if (!throttlesOff()) {
+      await this.redis.hit(`rl:otp-ip:${ip}`, ipLimit(30), 15 * 60, 'Too many OTP requests from this network');
+      await this.redis.hit(`rl:otp-send:${phone}`, otp.maxSendsPer15Min, 15 * 60, 'Too many OTP requests for this number');
+    }
     const code = this.sender.generate();
     const key = `otp:${phone}`;
     await this.redis.client.multi().hset(key, { h: otpHash(phone, code), attempts: 0 }).expire(key, otp.ttlSeconds).exec();
@@ -41,7 +46,7 @@ export class AuthService {
 
   async verify(phone: string, code: string, deviceId: string | undefined, ip: string) {
     const otp = await this.cfg.get('OTP', OTP_DEFAULTS);
-    await this.redis.hit(`rl:otp-verify-ip:${ip}`, ipLimit(60), 15 * 60, 'Too many attempts from this network');
+    if (!throttlesOff()) await this.redis.hit(`rl:otp-verify-ip:${ip}`, ipLimit(60), 15 * 60, 'Too many attempts from this network');
     const key = `otp:${phone}`;
     const stored = await this.redis.client.hgetall(key);
     if (!stored.h) throw new AppError('OTP_EXPIRED', 'OTP expired or not requested', 400);

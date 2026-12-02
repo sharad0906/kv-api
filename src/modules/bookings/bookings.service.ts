@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { STORAGE, Storage } from '../../adapters/storage/storage';
+import { Hooks } from '../../common/hooks';
 import { AppConfig } from '../../common/app-config.service';
 import { AuthUser } from '../../common/auth';
 import { ageOn, Clock } from '../../common/clock';
@@ -224,6 +225,7 @@ export class BookingsService {
     } else {
       await this.notifications.notify({ userId: bk.coaches.user_id, event: 'BOOKING_CANCELLED', title: 'Booking cancelled', body: `${bk.players.first_name} ${bk.players.last_name.charAt(0)} cancelled a booking on ${istDateOf(startsAt)}.`, deepLink: `khelveer://bookings/${id}` });
     }
+    if (refundEligible) await Hooks.emit('booking.cancelled', id); // paid booking: refund goes out (BE-26)
     const out: any = await this.dto(id, user.id);
     out.refundEligible = refundEligible;
     return out;
