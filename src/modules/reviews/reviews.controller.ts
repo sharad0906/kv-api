@@ -1,3 +1,4 @@
+import { RateLimit } from '../../common/rate-limit';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuthUser, CurrentUser, Roles } from '../../common/auth';
 import { parsePage } from '../../common/pagination';
@@ -7,7 +8,7 @@ import { ReviewsService } from './reviews.service';
 export class ReviewsController {
   constructor(private readonly reviews: ReviewsService) {}
 
-  @Post('reviews') @HttpCode(201) create(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.reviews.create(u, b); }
+  @RateLimit(10, 3600, 'review-create') @Post('reviews') @HttpCode(201) create(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.reviews.create(u, b); }
   @Patch('reviews/:id') edit(@CurrentUser() u: AuthUser, @Param('id', new ParseUUIDPipe()) id: string, @Body() b: unknown) { return this.reviews.edit(u, id, b); }
   @Post('reviews/:id/reply') @Roles('COACH') @HttpCode(200) reply(@CurrentUser() u: AuthUser, @Param('id', new ParseUUIDPipe()) id: string, @Body() b: unknown) { return this.reviews.reply(u, id, b); }
 

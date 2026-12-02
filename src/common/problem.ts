@@ -31,7 +31,7 @@ export class AppError extends HttpException {
 
 const TITLES: Record<number, string> = {
   400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict',
-  422: 'Unprocessable Entity', 429: 'Too Many Requests', 500: 'Internal Server Error',
+  413: 'Payload Too Large', 422: 'Unprocessable Entity', 429: 'Too Many Requests', 500: 'Internal Server Error',
 };
 
 export function zodToErrors(e: ZodError): FieldError[] {
@@ -61,6 +61,8 @@ export class ProblemFilter implements ExceptionFilter {
         : status === 429 ? 'RATE_LIMITED' : status === 409 ? 'CONFLICT' : status < 500 ? 'VALIDATION_FAILED' : 'INTERNAL';
     } else if ((exception as any)?.type === 'entity.parse.failed') {
       status = 400; code = 'VALIDATION_FAILED'; detail = 'Malformed JSON body';
+    } else if ((exception as any)?.type === 'entity.too.large') {
+      status = 413; code = 'VALIDATION_FAILED'; detail = 'Request body is too large';
     } else {
       this.logger.error(`unhandled ${(exception as Error)?.name}: ${(exception as Error)?.message}`, (exception as Error)?.stack);
       detail = 'Unexpected error';

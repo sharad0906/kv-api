@@ -1,3 +1,4 @@
+import { RateLimit } from '../../common/rate-limit';
 import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import { AuthUser, CurrentUser, Public } from '../../common/auth';
 import { ReferenceService } from './reference.service';
@@ -8,5 +9,5 @@ export class ReferenceController {
   @Public() @Get('cities') cities() { return this.ref.cities(); }
   @Public() @Get('sports') sports(@Query('cityId') cityId?: string) { return this.ref.sports(cityId); }
   @Post('sport-requests') @HttpCode(201) sportRequest(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.ref.createSportRequest(u.id, b); }
-  @Post('uploads') @HttpCode(201) upload(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.ref.presignUpload(u.id, b); }
+  @RateLimit(30, 600, 'upload') @Post('uploads') @HttpCode(201) upload(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.ref.presignUpload(u.id, b); }
 }

@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AdaptersModule } from './adapters/adapters.module';
 import { AppConfig } from './common/app-config.service';
 import { AuthGuard, RolesGuard } from './common/auth';
+import { RateLimitGuard } from './common/rate-limit';
 import { Clock } from './common/clock';
 import { IdempotencyInterceptor } from './common/idempotency';
 import { ProblemFilter } from './common/problem';
@@ -51,6 +52,7 @@ class CoreModule {}
     { provide: APP_FILTER, useClass: ProblemFilter },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
   ],
 })
