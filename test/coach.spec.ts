@@ -172,9 +172,13 @@ describe('coach profile, sports, credentials, payout, KYC, verification (US-COAC
     expectProblem(await ctx.http().get('/v1/admin/verifications'), 401, 'UNAUTHORIZED');
     expectProblem(await ctx.http().post(`/v1/admin/verifications/${c.coachId}/VOLLEYBALL/decision`).set(c.auth).send({ decision: 'APPROVE' }), 403, 'FORBIDDEN');
 
-    const q = await ctx.http().get('/v1/admin/verifications?limit=50').set(admin.auth).expect(200);
+    let q: any = await ctx.http().get('/v1/admin/verifications?limit=50').set(admin.auth).expect(200);
     expectContract(q, '/admin/verifications', 'get');
-    const item = q.body.items.find((i: any) => i.coach.id === c.coachId);
+    let item = q.body.items.find((i: any) => i.coach.id === c.coachId);
+    for (let page = 0; !item && q.body.nextCursor && page < 200; page++) { // queue is oldest-first and the shared test DB accumulates submissions
+      q = await ctx.http().get('/v1/admin/verifications').query({ limit: 50, cursor: q.body.nextCursor }).set(admin.auth).expect(200);
+      item = q.body.items.find((i: any) => i.coach.id === c.coachId);
+    }
     expect(item).toBeTruthy();
     expect(item.sportCode).toBe('VOLLEYBALL');
     expect(item.slaHoursLeft).toBeLessThanOrEqual(48);

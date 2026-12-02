@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { AppConfig } from '../../common/app-config.service';
 import { Clock } from '../../common/clock';
 import { newId } from '../../common/ids';
@@ -66,7 +67,38 @@ export class SessionsService {
       })),
       skipDuplicates: true, // unique (batch_id, starts_at)
     });
+    await this.syncParticipants(batchId);
     return { created: res.count, removed, cancelled };
+  }
+
+  /**
+   * Roster materialisation: every ACTIVE/RENEWAL_DUE enrolment is expected at the batch's future sessions inside its cycle
+   * (PACKAGE and PER_SESSION: only the first `sessions_remaining` of them). Idempotent.
+   */
+  async syncParticipants(batchId: string, enrolmentId?: string) {
+    const now = this.clock.now();
+    const only = enrolmentId ? Prisma.sql`AND e.id = ${enrolmentId}::uuid` : Prisma.empty;
+    await this.prisma.$executeRaw`
+      INSERT INTO session_participants (session_id, player_id, enrolment_id, is_trial)
+      SELECT x.session_id, x.player_id, x.enrolment_id, false FROM (
+        SELECT s.id AS session_id, e.player_id, e.id AS enrolment_id, e.sessions_remaining, e.plan,
+               ROW_NUMBER() OVER (PARTITION BY e.id ORDER BY s.starts_at) AS rn
+        FROM sessions s JOIN enrolments e ON e.batch_id = s.batch_id
+        WHERE s.batch_id = ${batchId}::uuid AND s.status = 'SCHEDULED' AND s.starts_at > ${now}
+          AND e.status IN ('ACTIVE', 'RENEWAL_DUE') ${only}
+          AND (e.cycle_start IS NULL OR (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date >= e.cycle_start)
+          AND (e.cycle_end IS NULL OR (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date <= e.cycle_end)
+      ) x
+      WHERE (x.plan NOT IN ('PACKAGE', 'PER_SESSION') OR x.rn <= COALESCE(x.sessions_remaining, 1))
+      ON CONFLICT (session_id, player_id) DO NOTHING`;
+  }
+
+  /** Remove a closed enrolment from future rosters (past sessions keep their history). */
+  async dropParticipants(enrolmentId: string) {
+    await this.prisma.$executeRaw`
+      DELETE FROM session_participants sp USING sessions s
+      WHERE sp.session_id = s.id AND sp.enrolment_id = ${enrolmentId}::uuid AND s.starts_at > ${this.clock.now()}
+        AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.session_id = sp.session_id AND a.player_id = sp.player_id)`;
   }
 
   /** Nightly job body (daily 01:00 IST): every ACTIVE batch. */

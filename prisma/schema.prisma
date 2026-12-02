@@ -374,6 +374,7 @@ model enrolments {
   offer_expires_at     DateTime?              @db.Timestamptz(6)
   hold_expires_at      DateTime?              @db.Timestamptz(6)
   autopay_mandate_id   String?
+  ends_at_cycle_end    Boolean                @default(false)
   created_at           DateTime               @default(now()) @db.Timestamptz(6)
   updated_at           DateTime               @default(now()) @db.Timestamptz(6)
   batches              batches                @relation(fields: [batch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)

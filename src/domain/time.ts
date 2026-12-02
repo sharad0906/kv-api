@@ -21,3 +21,12 @@ export function addDays(date: string, n: number): string {
 export function istDateOf(at: Date): string { return new Date(at.getTime() + IST_MS).toISOString().slice(0, 10); }
 export function istTimeOf(at: Date): string { return new Date(at.getTime() + IST_MS).toISOString().slice(11, 16); }
 export const overlaps = (aStart: Date, aEnd: Date, bStart: Date, bEnd: Date) => aStart < bEnd && bStart < aEnd;
+
+/** Calendar-month addition on an IST date string, clamping the day (31 Jan + 1 month = 28/29 Feb). */
+export function addMonths(date: string, n: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const t = m - 1 + n;
+  const yy = y + Math.floor(t / 12); const mm = ((t % 12) + 12) % 12;
+  const last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
+  return `${yy}-${String(mm + 1).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+}

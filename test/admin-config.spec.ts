@@ -63,6 +63,7 @@ describe('admin sports and config (US-ADMIN-04, BE-16b)', () => {
     expectProblem(await ctx.http().put(`/v1/admin/sports/NOPE/cities/${city}`).set(admin.auth).send({ forceEnabled: true }), 404, 'NOT_FOUND');
     expectProblem(await ctx.http().put(`/v1/admin/sports/${code}/cities/0190a000-0000-7000-8000-000000000000`).set(admin.auth).send({ forceEnabled: true }), 404, 'NOT_FOUND');
     expectProblem(await ctx.http().put(`/v1/admin/sports/${code}/cities/${city}`).set(admin.auth).send({ forceEnabled: 'yes' }), 400, 'VALIDATION_FAILED');
+    await ctx.prisma.sports.update({ where: { code }, data: { enabled: false } }); // keep the shared catalogue at the seeded sports
     expect(await ctx.prisma.audit_log.count({ where: { action: 'SPORT_CITY_OVERRIDE', entity_id: `${code}:${city}` } })).toBe(2);
   });
 });
