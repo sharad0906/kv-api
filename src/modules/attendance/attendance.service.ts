@@ -99,7 +99,7 @@ export class AttendanceService {
           update: { status, source, marked_by_user_id: user.id, marked_at: now },
           create: { session_id: sessionId, player_id: playerId, status, source, marked_by_user_id: user.id, marked_at: now },
         });
-        if (prev?.status !== status) changed.push({ playerId, status });
+        if (prev?.status !== status) { changed.push({ playerId, status }); await this.packageUsage(tx, s.batch_id, playerId, prev?.status ?? null, status); }
         const bookingId = byPlayer.get(playerId)!.booking_id;
         if (bookingId && status !== 'EXCUSED') await tx.bookings.updateMany({ where: { id: bookingId, status: { in: ['CONFIRMED', 'COMPLETED', 'NO_SHOW'] } }, data: { status: status === 'PRESENT' ? 'COMPLETED' : 'NO_SHOW' } });
       }
@@ -108,6 +108,16 @@ export class AttendanceService {
     await this.audit(user, sessionId, changed, admin && !isCoach);
     await this.notifyParents(s, changed.filter((c) => c.status !== 'EXCUSED'), byPlayer);
     return this.rosterDto(await this.prisma.sessions.findUniqueOrThrow({ where: { id: sessionId }, include: { venues: true, batches: true, coaches: true } }));
+  }
+
+  /** D-60: PACKAGE / PER_SESSION enrolments use one session when a player becomes PRESENT; correcting it away from PRESENT gives it back. */
+  private async packageUsage(db: Pick<PrismaService, '$executeRaw'>, batchId: string | null, playerId: string, prev: string | null, next: string) {
+    if (!batchId) return;
+    const delta = next === 'PRESENT' && prev !== 'PRESENT' ? -1 : prev === 'PRESENT' && next !== 'PRESENT' ? 1 : 0;
+    if (!delta) return;
+    await db.$executeRaw`UPDATE enrolments SET sessions_remaining = GREATEST(0, sessions_remaining + ${delta}), updated_at = now()
+      WHERE batch_id = ${batchId}::uuid AND player_id = ${playerId}::uuid AND plan IN ('PACKAGE', 'PER_SESSION')
+        AND status IN ('ACTIVE', 'RENEWAL_DUE') AND sessions_remaining IS NOT NULL`;
   }
 
   private async audit(user: AuthUser, sessionId: string, changed: { playerId: string; status: string }[], byAdmin: boolean) {
@@ -174,6 +184,7 @@ export class AttendanceService {
       where: { session_id_player_id: { session_id: sessionId, player_id: player.id } },
       update: {}, create: { session_id: sessionId, player_id: player.id, status: 'PRESENT', source: 'QR', marked_by_user_id: user.id, marked_at: now },
     });
+    if (!prev) await this.packageUsage(this.prisma, s.batch_id, player.id, null, 'PRESENT');
     const part = await this.prisma.session_participants.findUnique({ where: { session_id_player_id: { session_id: sessionId, player_id: player.id } } });
     if (part?.booking_id) await this.prisma.bookings.updateMany({ where: { id: part.booking_id, status: 'CONFIRMED' }, data: { status: 'COMPLETED' } });
     return { sessionId, playerId: player.id, status: 'PRESENT', checkedInAt: row.marked_at.toISOString() };

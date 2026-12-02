@@ -176,6 +176,46 @@ describe('attendance: roster, bulk marking (BR-44), QR check-in (BR-45), parent 
     expect((await ctx.prisma.sessions.findUniqueOrThrow({ where: { id: bk.session.id } })).status).toBe('CANCELLED');
   });
 
+  it('D-60: a PACKAGE enrolment uses one session per PRESENT, gives it back on correction, QR counts too, MONTHLY is untouched', async () => {
+    const coach = await makeVenueCoach(ctx);
+    await verifyCoach(ctx, coach.coachId);
+    await ctx.prisma.coaches.update({ where: { id: coach.coachId }, data: { police_verified: true } });
+    const batch = (await ctx.http().post('/v1/batches').set(coach.auth).send(batchBody(coach.venueId, { minAge: 8, maxAge: 40, feePaise: 0, feeType: 'PACKAGE', packageSessions: 5, packageValidDays: 60 })).expect(201)).body;
+    const s = await login(ctx);
+    const me = await ctx.http().post('/v1/me/roles').set(s.auth).send({ role: 'STUDENT', selfPlayer: { firstName: 'Pia', lastName: 'Pack', dob: '1995-04-04', gender: 'FEMALE' } }).expect(201);
+    const pid = me.body.players[0].id as string;
+    const enr = (await ctx.http().post('/v1/enrolments').set(s.auth).set('Idempotency-Key', key()).send({ batchId: batch.id, playerId: pid, plan: 'PACKAGE' }).expect(201)).body;
+    const left = async () => (await ctx.prisma.enrolments.findUniqueOrThrow({ where: { id: enr.id } })).sessions_remaining;
+    expect(await left()).toBe(5);
+    const [s1, s2] = await ctx.prisma.sessions.findMany({ where: { batch_id: batch.id, status: 'SCHEDULED' }, orderBy: { starts_at: 'asc' }, take: 2 });
+    try {
+      freezeAt(s1.starts_at, -10);
+      await mark(coach, s1.id, [{ playerId: pid, status: 'PRESENT' }]).expect(200);
+      expect(await left()).toBe(4);
+      await mark(coach, s1.id, [{ playerId: pid, status: 'PRESENT' }]).expect(200); // same status again
+      expect(await left()).toBe(4);
+      await mark(coach, s1.id, [{ playerId: pid, status: 'ABSENT' }]).expect(200); // correction gives it back
+      expect(await left()).toBe(5);
+      await mark(coach, s1.id, [{ playerId: pid, status: 'PRESENT' }]).expect(200);
+      expect(await left()).toBe(4);
+      // QR check-in on the next session
+      freezeAt(s2.starts_at, -10);
+      const q = (await ctx.http().get(`/v1/sessions/${s2.id}/qr`).set(coach.auth).expect(200)).body;
+      await ctx.http().post('/v1/sessions/checkin').set(s.auth).set('Idempotency-Key', key()).send({ token: q.token, playerId: pid }).expect(200);
+      expect(await left()).toBe(3);
+      await ctx.http().post('/v1/sessions/checkin').set(s.auth).set('Idempotency-Key', key()).send({ token: q.token, playerId: pid }).expect(200);
+      expect(await left()).toBe(3);
+    } finally { ctx.clock.unfreeze(); }
+    // monthly enrolments keep no counter
+    const m = await setup();
+    freezeAt(m.session.starts_at, -10);
+    try {
+      await mark(m.coach, m.session.id, [{ playerId: m.adult.playerId, status: 'PRESENT' }]).expect(200);
+      const e = await ctx.prisma.enrolments.findFirstOrThrow({ where: { batch_id: m.batch.id, player_id: m.adult.playerId } });
+      expect(e.sessions_remaining).toBeNull();
+    } finally { ctx.clock.unfreeze(); }
+  });
+
   it('job: sessions that ended become COMPLETED', async () => {
     const { session, batch } = await setup();
     ctx.clock.freeze(new Date(session.ends_at.getTime() + 60_000));
