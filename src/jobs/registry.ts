@@ -8,6 +8,7 @@ import { AttendanceService } from '../modules/attendance/attendance.service';
 import { BadgesService } from '../modules/assessments/badges.service';
 import { RatingsService } from '../modules/assessments/ratings.service';
 import { ReviewsService } from '../modules/reviews/reviews.service';
+import { CoachScoresService } from '../modules/scores/coach-scores.service';
 import { SessionsService } from '../modules/batches/sessions.service';
 
 export const SCHEDULED_QUEUE = 'scheduled';
@@ -30,6 +31,7 @@ export const SCHEDULED_JOBS: ScheduledJob[] = [
   { name: 'refunds', cron: '* * * * *', run: (app) => app.get(RefundsService).runPending() },
   { name: 'complete-sessions', cron: '*/15 * * * *', run: (app) => app.get(AttendanceService).completeEnded() },
   { name: 'review-prompts', cron: '0 * * * *', run: (app) => app.get(ReviewsService).promptDue() },
+  { name: 'coach-scores', cron: '0 2 * * *', run: (app) => app.get(CoachScoresService).recomputeAll() }, // BR-20 nightly 02:00 IST
   { name: 'player-ratings', cron: '0 2 * * *', run: (app) => app.get(RatingsService).recomputeAll() }, // BR-22 nightly
   { name: 'badges', cron: '30 2 * * *', run: (app) => app.get(BadgesService).nightly() }, // BR-48 nightly
 ];

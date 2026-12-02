@@ -25,6 +25,7 @@ import { AttendanceModule } from './modules/attendance/attendance.module';
 import { AssessmentsModule } from './modules/assessments/assessments.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { CoachDashboardModule } from './modules/coach-dashboard/coach-dashboard.module';
+import { ScoresModule } from './modules/scores/scores.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { SearchModule } from './modules/search/search.module';
@@ -42,7 +43,7 @@ import { ReferenceModule } from './modules/reference/reference.module';
 class CoreModule {}
 
 @Module({
-  imports: [CoreModule, AdaptersModule, NotificationsModule, WebhooksModule, AuthModule, PlayersModule, MeModule, ReferenceModule, CoachModule, VenuesModule, AdminModule, BatchesModule, SlotsModule, ScheduleModule, BookingsModule, SearchModule, EnrolmentsModule, PaymentsModule, StudentModule, AttendanceModule, ChatModule, AssessmentsModule, ReviewsModule, CoachDashboardModule],
+  imports: [CoreModule, AdaptersModule, NotificationsModule, WebhooksModule, AuthModule, PlayersModule, MeModule, ReferenceModule, CoachModule, VenuesModule, AdminModule, BatchesModule, SlotsModule, ScheduleModule, BookingsModule, SearchModule, EnrolmentsModule, PaymentsModule, StudentModule, AttendanceModule, ChatModule, AssessmentsModule, ReviewsModule, CoachDashboardModule, ScoresModule],
   controllers: [HealthController, DocsController],
   providers: [
     { provide: APP_FILTER, useClass: ProblemFilter },
