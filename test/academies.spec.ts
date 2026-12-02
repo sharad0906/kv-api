@@ -24,7 +24,7 @@ describe('academy (US-ACAD-01): setup, invites by phone, shared venues, academy 
     const me = await ctx.http().get('/v1/me').set((await login(ctx, await phoneOf((await ctx.prisma.academies.findUniqueOrThrow({ where: { id: a.id } })).admin_user_id))).auth).expect(200);
     expect(me.body.roles).toContain('ACADEMY_ADMIN');
     expectProblem(await ctx.http().post('/v1/academies').set(admin.auth).send({ name: 'Second', cityId: city.id }), 409, 'CONFLICT');
-    expectProblem(await ctx.http().post('/v1/academies').set((await login(ctx)).auth).send({ name: 'X', cityId: newId() }), 422, 'VALIDATION_FAILED');
+    expectProblem(await ctx.http().post('/v1/academies').set((await login(ctx)).auth).send({ name: 'Xyz', cityId: newId() }), 422, 'VALIDATION_FAILED');
     expectProblem(await ctx.http().post('/v1/academies').set((await login(ctx)).auth).send({ name: 'A', cityId: city.id }), 400, 'VALIDATION_FAILED');
     const mine = await ctx.http().get('/v1/academies/mine').set(admin.auth).expect(200);
     expectContract(mine, '/academies/mine', 'get');
