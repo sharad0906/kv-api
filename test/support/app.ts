@@ -1,3 +1,4 @@
+import { istDateOf } from '../../src/domain/time';
 import { Test } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -74,7 +75,7 @@ export async function makeVenueCoach(ctx: TestCtx, name = 'Ravi Kumar', geo: { l
 }
 
 export function batchBody(venueId: string, extra: any = {}) {
-  const start = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const start = istDateOf(new Date(Date.now() + 86_400_000)); // IST date: UTC date is a day behind between 00:00 and 05:30 IST
   return {
     sportCode: 'VOLLEYBALL', venueId, title: 'Evening Advanced', level: 'ADVANCED', minAge: 18, maxAge: 40, gender: 'OPEN',
     schedule: [{ weekday: 1, startTime: '18:00', durationMin: 90 }, { weekday: 3, startTime: '18:00', durationMin: 90 }],
