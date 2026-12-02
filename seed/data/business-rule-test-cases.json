@@ -1,0 +1,207 @@
+{
+  "note": "Worked examples for BR-20 (Coach Score), BR-22 (Player Rating), BR-38 (refunds), BR-39 (payouts). Backend unit tests MUST reproduce these exactly. Rounding: Math.round at the end only.",
+  "coachScore": [
+    {
+      "id": "CS-1",
+      "name": "Ravi Kumar (mock S04/S08)",
+      "input": {
+        "reviewCount": 126,
+        "sumStars": 604.8,
+        "retention": 0.92,
+        "meanSkillDelta": 1.07,
+        "verification": {
+          "verified": true,
+          "policeVerified": true,
+          "nisOrSaiOrFederation": true
+        },
+        "medianFirstResponseHours": 2
+      },
+      "components": {
+        "R": 0.9353,
+        "RET": 0.92,
+        "IMP": 0.535,
+        "VER": 1.0,
+        "RESP": 0.9787
+      },
+      "expectedScore": 862
+    },
+    {
+      "id": "CS-2",
+      "name": "New verified coach, no data (defaults RET 0.5, IMP 0.5 because <3 players)",
+      "input": {
+        "reviewCount": 0,
+        "sumStars": 0,
+        "retention": "default 0.5",
+        "meanSkillDelta": "default -> IMP 0.5",
+        "verification": {
+          "verified": true,
+          "policeVerified": false,
+          "nisOrSaiOrFederation": false
+        },
+        "medianFirstResponseHours": null
+      },
+      "components": {
+        "R": 0.75,
+        "RET": 0.5,
+        "IMP": 0.5,
+        "VER": 0.6,
+        "RESP": 0.7
+      },
+      "expectedScore": 617
+    },
+    {
+      "id": "CS-3",
+      "name": "Weak coach: low ratings, slow replies, students regressing",
+      "input": {
+        "reviewCount": 20,
+        "sumStars": 64,
+        "retention": 0.4,
+        "meanSkillDelta": -0.5,
+        "verification": {
+          "verified": true,
+          "policeVerified": false,
+          "nisOrSaiOrFederation": false
+        },
+        "medianFirstResponseHours": 60
+      },
+      "components": {
+        "R": 0.6167,
+        "RET": 0.4,
+        "IMP": 0,
+        "VER": 0.6,
+        "RESP": 0.0
+      },
+      "expectedScore": 376
+    }
+  ],
+  "playerRating": [
+    {
+      "id": "PR-1",
+      "name": "Ananya S volleyball (mock S07)",
+      "input": {
+        "templateScores": [
+          7,
+          6,
+          5,
+          8,
+          6,
+          7,
+          8,
+          6
+        ],
+        "coachVerified": true,
+        "attendanceRate60d": 0.92
+      },
+      "meanSkill": 6.625,
+      "expectedRating": 1284
+    },
+    {
+      "id": "PR-2",
+      "name": "Beginner below 5",
+      "input": {
+        "templateScores": [
+          4,
+          5,
+          3,
+          4,
+          5,
+          4,
+          4,
+          3
+        ],
+        "coachVerified": true,
+        "attendanceRate60d": 0.8
+      },
+      "meanSkill": 4.0,
+      "expectedRating": 825
+    },
+    {
+      "id": "PR-3",
+      "name": "Same scores, unverified coach, 60% attendance",
+      "input": {
+        "templateScores": [
+          7,
+          6,
+          5,
+          8,
+          6,
+          7,
+          8,
+          6
+        ],
+        "coachVerified": false,
+        "attendanceRate60d": 0.6
+      },
+      "meanSkill": 6.625,
+      "expectedRating": 1205
+    }
+  ],
+  "refunds": [
+    {
+      "id": "RF-1",
+      "name": "Before cycle start",
+      "input": {
+        "feePaise": 250000,
+        "daysIntoCycle": -2,
+        "sessionsInCycle": 12,
+        "sessionsHeld": 0,
+        "sessionsAttended": 0
+      },
+      "expectedRefundPaise": 250000,
+      "rule": "BEFORE_START_FULL"
+    },
+    {
+      "id": "RF-2",
+      "name": "Day 5, 2 sessions held, 2 attended",
+      "input": {
+        "feePaise": 250000,
+        "daysIntoCycle": 5,
+        "sessionsInCycle": 12,
+        "sessionsHeld": 2,
+        "sessionsAttended": 2
+      },
+      "expectedRefundPaise": 208333,
+      "rule": "FIRST_7_DAYS_PRORATA",
+      "note": "pro-rata for sessions not yet held = fee \u00d7 (12-2)/12; attended sessions are already excluded because they were held"
+    },
+    {
+      "id": "RF-3",
+      "name": "Day 10",
+      "input": {
+        "feePaise": 250000,
+        "daysIntoCycle": 10,
+        "sessionsInCycle": 12,
+        "sessionsHeld": 4,
+        "sessionsAttended": 3
+      },
+      "expectedRefundPaise": 0,
+      "rule": "AFTER_7_DAYS_NEEDS_APPROVAL"
+    }
+  ],
+  "payouts": [
+    {
+      "id": "PO-1",
+      "name": "Weekly payout, coach past free window",
+      "input": {
+        "capturedPaise": [
+          250000,
+          250000,
+          180000,
+          80000
+        ],
+        "refundsPaise": [
+          20833
+        ],
+        "commissionPct": 10,
+        "gstOnCommissionPct": 18
+      },
+      "expected": {
+        "grossPaise": 760000,
+        "commissionPaise": 76000,
+        "gstOnCommissionPaise": 13680,
+        "refundsPaise": 20833,
+        "netPaise": 649487
+      }
+    }
+  ]
+}

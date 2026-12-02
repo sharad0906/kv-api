@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "badges": [
+    {
+      "code": "STREAK_10",
+      "label": "10-session streak",
+      "rule": "10 consecutive attended sessions (cancelled sessions skipped) in one sport"
+    },
+    {
+      "code": "FIRST_ASSESSMENT",
+      "label": "First assessment",
+      "rule": "Player received first assessment in a sport"
+    },
+    {
+      "code": "SKILL_UP",
+      "label": "Level up",
+      "rule": "Any template skill +2 or more vs previous assessment"
+    },
+    {
+      "code": "SKILL_8",
+      "label": "Standout skill",
+      "rule": "Any template skill >= 8"
+    },
+    {
+      "code": "FIRST_TOURNAMENT",
+      "label": "First tournament",
+      "rule": "Reserved for Phase 2 (not awarded in Phase 1)"
+    }
+  ],
+  "note": "Per-sport skill badges are defined in sports.json -> skillBadges"
+}

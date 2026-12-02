@@ -1,0 +1,936 @@
+{
+  "version": 1,
+  "sports": [
+    {
+      "code": "CRICKET",
+      "name": "Cricket",
+      "nameHi": null,
+      "abbr": "CR",
+      "color": "#0B1F3A",
+      "sortOrder": 1,
+      "enabled": true,
+      "venueTypes": [
+        {
+          "code": "TURF",
+          "label": "Turf"
+        },
+        {
+          "code": "NETS",
+          "label": "Nets"
+        },
+        {
+          "code": "GROUND",
+          "label": "Ground"
+        }
+      ],
+      "skills": [
+        {
+          "code": "BATTING_TECHNIQUE",
+          "label": "Batting technique",
+          "sortOrder": 1,
+          "optional": false
+        },
+        {
+          "code": "SHOT_RANGE",
+          "label": "Shot range",
+          "sortOrder": 2,
+          "optional": false
+        },
+        {
+          "code": "BOWLING_ACCURACY",
+          "label": "Bowling accuracy",
+          "sortOrder": 3,
+          "optional": false
+        },
+        {
+          "code": "BOWLING_VARIATION",
+          "label": "Pace / spin variation",
+          "sortOrder": 4,
+          "optional": false
+        },
+        {
+          "code": "FIELDING",
+          "label": "Fielding",
+          "sortOrder": 5,
+          "optional": false
+        },
+        {
+          "code": "WICKET_KEEPING",
+          "label": "Wicket-keeping",
+          "sortOrder": 6,
+          "optional": true
+        },
+        {
+          "code": "FITNESS",
+          "label": "Fitness",
+          "sortOrder": 7,
+          "optional": false
+        },
+        {
+          "code": "GAME_AWARENESS",
+          "label": "Game awareness",
+          "sortOrder": 8,
+          "optional": false
+        }
+      ],
+      "attributes": [
+        {
+          "code": "ROLE",
+          "label": "Role",
+          "type": "ENUM",
+          "options": [
+            "Batter",
+            "Bowler",
+            "All-rounder",
+            "Wicket-keeper"
+          ]
+        },
+        {
+          "code": "BATTING_HAND",
+          "label": "Batting hand",
+          "type": "ENUM",
+          "options": [
+            "Right",
+            "Left"
+          ]
+        },
+        {
+          "code": "BOWLING_STYLE",
+          "label": "Bowling style",
+          "type": "ENUM",
+          "options": [
+            "Fast",
+            "Medium",
+            "Off-spin",
+            "Leg-spin",
+            "Left-arm spin",
+            "None"
+          ]
+        }
+      ],
+      "skillBadges": [
+        {
+          "code": "CRICKET_SHOT_RANGE_7",
+          "skillCode": "SHOT_RANGE",
+          "minScore": 7,
+          "label": "Full repertoire"
+        }
+      ]
+    },
+    {
+      "code": "FOOTBALL",
+      "name": "Football",
+      "nameHi": null,
+      "abbr": "FB",
+      "color": "#FF7A1A",
+      "sortOrder": 2,
+      "enabled": true,
+      "venueTypes": [
+        {
+          "code": "TURF",
+          "label": "Turf"
+        },
+        {
+          "code": "GROUND",
+          "label": "Ground"
+        },
+        {
+          "code": "FUTSAL_COURT",
+          "label": "Futsal court"
+        }
+      ],
+      "skills": [
+        {
+          "code": "BALL_CONTROL",
+          "label": "Ball control",
+          "sortOrder": 1,
+          "optional": false
+        },
+        {
+          "code": "PASSING",
+          "label": "Passing",
+          "sortOrder": 2,
+          "optional": false
+        },
+        {
+          "code": "SHOOTING",
+          "label": "Shooting",
+          "sortOrder": 3,
+          "optional": false
+        },
+        {
+          "code": "DRIBBLING",
+          "label": "Dribbling",
+          "sortOrder": 4,
+          "optional": false
+        },
+        {
+          "code": "DEFENDING",
+          "label": "Defending",
+          "sortOrder": 5,
+          "optional": false
+        },
+        {
+          "code": "POSITIONING",
+          "label": "Positioning",
+          "sortOrder": 6,
+          "optional": false
+        },
+        {
+          "code": "FITNESS",
+          "label": "Fitness",
+          "sortOrder": 7,
+          "optional": false
+        },
+        {
+          "code": "GAME_IQ",
+          "label": "Game IQ",
+          "sortOrder": 8,
+          "optional": false
+        }
+      ],
+      "attributes": [
+        {
+          "code": "POSITION",
+          "label": "Position",
+          "type": "ENUM",
+          "options": [
+            "Goalkeeper",
+            "Defender",
+            "Midfielder",
+            "Forward"
+          ]
+        },
+        {
+          "code": "STRONG_FOOT",
+          "label": "Strong foot",
+          "type": "ENUM",
+          "options": [
+            "Right",
+            "Left",
+            "Both"
+          ]
+        }
+      ],
+      "skillBadges": [
+        {
+          "code": "FOOTBALL_SHOOTING_7",
+          "skillCode": "SHOOTING",
+          "minScore": 7,
+          "label": "Sharp shooter"
+        }
+      ]
+    },
+    {
+      "code": "BADMINTON",
+      "name": "Badminton",
+      "nameHi": null,
+      "abbr": "BD",
+      "color": "#16A34A",
+      "sortOrder": 3,
+      "enabled": true,
+      "venueTypes": [
+        {
+          "code": "INDOOR_WOODEN",
+          "label": "Indoor wooden court"
+        },
+        {
+          "code": "INDOOR_SYNTHETIC",
+          "label": "Indoor synthetic court"
+        }
+      ],
+      "skills": [
+        {
+          "code": "FOOTWORK",
+          "label": "Footwork",
+          "sortOrder": 1,
+          "optional": false
+        },
+        {
+          "code": "CLEARS",
+          "label": "Clears",
+          "sortOrder": 2,
+          "optional": false
+        },
+        {
+          "code": "SMASH",
+          "label": "Smash",
+          "sortOrder": 3,
+          "optional": false
+        },
+        {
+          "code": "NET_PLAY",
+          "label": "Drop & net play",
+          "sortOrder": 4,
+          "optional": false
+        },
+        {
+          "code": "DEFENCE",
+          "label": "Defence",
+          "sortOrder": 5,
+          "optional": false
+        },
+        {
+          "code": "SERVE_RETURN",
+          "label": "Serve & return",
+          "sortOrder": 6,
+          "optional": false
+        },
+        {
+          "code": "FITNESS",
+          "label": "Fitness",
+          "sortOrder": 7,
+          "optional": false
+        },
+        {
+          "code": "GAME_IQ",
+          "label": "Game IQ",
+          "sortOrder": 8,
+          "optional": false
+        }
+      ],
+      "attributes": [
+        {
+          "code": "EVENT",
+          "label": "Main event",
+          "type": "ENUM",
+          "options": [
+            "Singles",
+            "Doubles",
+            "Mixed"
+          ]
+        },
+        {
+          "code": "PLAYING_HAND",
+          "label": "Playing hand",
+          "type": "ENUM",
+          "options": [
+            "Right",
+            "Left"
+          ]
+        }
+      ],
+      "skillBadges": [
+        {
+          "code": "BADMINTON_SMASH_7",
+          "skillCode": "SMASH",
+          "minScore": 7,
+          "label": "Jump smash ready"
+        }
+      ]
+    },
+    {
+      "code": "VOLLEYBALL",
+      "name": "Volleyball",
+      "nameHi": null,
+      "abbr": "VB",
+      "color": "#1747D1",
+      "sortOrder": 4,
+      "enabled": true,
+      "venueTypes": [
+        {
+          "code": "INDOOR",
+          "label": "Indoor court"
+        },
+        {
+          "code": "OUTDOOR",
+          "label": "Outdoor court"
+        },
+        {
+          "code": "SAND",
+          "label": "Sand court"
+        }
+      ],
+      "skills": [
+        {
+          "code": "SERVE",
+          "label": "Serve",
+          "sortOrder": 1,
+          "optional": false
+        },
+        {
+          "code": "RECEPTION",
+          "label": "Reception",
+          "sortOrder": 2,
+          "optional": false
+        },
+        {
+          "code": "SET",
+          "label": "Set",
+          "sortOrder": 3,
+          "optional": false
+        },
+        {
+          "code": "ATTACK",
+          "label": "Attack",
+          "sortOrder": 4,
+          "optional": false
+        },
+        {
+          "code": "BLOCK",
+          "label": "Block",
+          "sortOrder": 5,
+          "optional": false
+        },
+        {
+          "code": "DIG",
+          "label": "Dig",
+          "sortOrder": 6,
+          "optional": false
+        },
+        {
+          "code": "FITNESS",
+          "label": "Fitness",
+          "sortOrder": 7,
+          "optional": false
+        },
+        {
+          "code": "GAME_IQ",
+          "label": "Game IQ",
+          "sortOrder": 8,
+          "optional": false
+        }
+      ],
+      "attributes": [
+        {
+          "code": "POSITION",
+          "label": "Position",
+          "type": "ENUM",
+          "options": [
+            "Setter",
+            "Outside hitter",
+            "Opposite",
+            "Middle blocker",
+            "Libero"
+          ]
+        },
+        {
+          "code": "DOMINANT_HAND",
+          "label": "Dominant hand",
+          "type": "ENUM",
+          "options": [
+            "Right",
+            "Left"
+          ]
+        }
+      ],
+      "skillBadges": [
+        {
+          "code": "VOLLEYBALL_SERVE_7",
+          "skillCode": "SERVE",
+          "minScore": 7,
+          "label": "Jump serve unlocked"
+        }
+      ]
+    },
+    {
+      "code": "TENNIS",
+      "name": "Tennis",
+      "nameHi": null,
+      "abbr": "TN",
+      "color": "#7C3AED",
+      "sortOrder": 5,
+      "enabled": true,
+      "venueTypes": [
+        {
+          "code": "HARD_COURT",
+          "label": "Hard court"
+        },
+        {
+          "code": "CLAY_COURT",
+          "label": "Clay court"
+        },
+        {
+          "code": "SYNTHETIC_COURT",
+          "label": "Synthetic court"
+        }
+      ],
+      "skills": [
+        {
+          "code": "FOREHAND",
+          "label": "Forehand",
+          "sortOrder": 1,
+          "optional": false
+        },
+        {
+          "code": "BACKHAND",
+          "label": "Backhand",
+          "sortOrder": 2,
+          "optional": false
+        },
+        {
+          "code": "SERVE",
+          "label": "Serve",
+          "sortOrder": 3,
+          "optional": false
+        },
+        {
+          "code": "RETURN",
+          "label": "Return",
+          "sortOrder": 4,
+          "optional": false
+        },
+        {
+          "code": "VOLLEY",
+          "label": "Volley",
+          "sortOrder": 5,
+          "optional": false
+        },
+        {
+          "code": "FOOTWORK",
+          "label": "Footwork",
+          "sortOrder": 6,
+          "optional": false
+        },
+        {
+          "code": "FITNESS",
+          "label": "Fitness",
+          "sortOrder": 7,
+          "optional": false
+        },
+        {
+          "code": "MATCH_PLAY",
+          "label": "Match play",
+          "sortOrder": 8,
+          "optional": false
+        }
+      ],
+      "attributes": [
+        {
+          "code": "PLAYING_HAND",
+          "label": "Playing hand",
+          "type": "ENUM",
+          "options": [
+            "Right",
+            "Left"
+          ]
+        },
+        {
+          "code": "BACKHAND_TYPE",
+          "label": "Backhand",
+          "type": "ENUM",
+          "options": [
+            "One-handed",
+            "Two-handed"
+          ]
+        }
+      ],
+      "skillBadges": [
+        {
+          "code": "TENNIS_SERVE_7",
+          "skillCode": "SERVE",
+          "minScore": 7,
+          "label": "Ace machine"
+        }
+      ]
+    },
+    {
+      "code": "TABLE_TENNIS",
+      "name": "Table tennis",
+      "nameHi": null,
+      "abbr": "TT",
+      "color": "#DC2626",
+      "sortOrder": 6,
+      "enabled": true,
+      "venueTypes": [
+        {
+          "code": "INDOOR_HALL",
+          "label": "Indoor hall"
+        }
+      ],
+      "skills": [
+        {
+          "code": "FOREHAND",
+          "label": "Forehand",
+          "sortOrder": 1,
+          "optional": false
+        },
+        {
+          "code": "BACKHAND",
+          "label": "Backhand",
+          "sortOrder": 2,
+          "optional": false
+        },
+        {
+          "code": "SERVE",
+          "label": "Serve",
+          "sortOrder": 3,
+          "optional": false
+        },
+        {
+          "code": "RECEIVE",
+          "label": "Receive",
+          "sortOrder": 4,
+          "optional": false
+        },
+        {
+          "code": "FOOTWORK",
+          "label": "Footwork",
+          "sortOrder": 5,
+          "optional": false
+        },
+        {
+          "code": "SPIN_CONTROL",
+          "label": "Spin control",
+          "sortOrder": 6,
+          "optional": false
+        },
+        {
+          "code": "MATCH_PLAY",
+          "label": "Match play",
+          "sortOrder": 7,
+          "optional": false
+        }
+      ],
+      "attributes": [
+        {
+          "code": "GRIP",
+          "label": "Grip",
+          "type": "ENUM",
+          "options": [
+            "Shakehand",
+            "Penhold"
+          ]
+        },
+        {
+          "code": "PLAYING_HAND",
+          "label": "Playing hand",
+          "type": "ENUM",
+          "options": [
+            "Right",
+            "Left"
+          ]
+        }
+      ],
+      "skillBadges": [
+        {
+          "code": "TABLE_TENNIS_SPIN_CONTROL_7",
+          "skillCode": "SPIN_CONTROL",
+          "minScore": 7,
+          "label": "Spin wizard"
+        }
+      ]
+    },
+    {
+      "code": "BASKETBALL",
+      "name": "Basketball",
+      "nameHi": null,
+      "abbr": "BB",
+      "color": "#EA580C",
+      "sortOrder": 7,
+      "enabled": true,
+      "venueTypes": [
+        {
+          "code": "INDOOR_COURT",
+          "label": "Indoor court"
+        },
+        {
+          "code": "OUTDOOR_COURT",
+          "label": "Outdoor court"
+        }
+      ],
+      "skills": [
+        {
+          "code": "SHOOTING",
+          "label": "Shooting",
+          "sortOrder": 1,
+          "optional": false
+        },
+        {
+          "code": "BALL_HANDLING",
+          "label": "Ball handling",
+          "sortOrder": 2,
+          "optional": false
+        },
+        {
+          "code": "PASSING",
+          "label": "Passing",
+          "sortOrder": 3,
+          "optional": false
+        },
+        {
+          "code": "REBOUNDING",
+          "label": "Rebounding",
+          "sortOrder": 4,
+          "optional": false
+        },
+        {
+          "code": "DEFENCE",
+          "label": "Defence",
+          "sortOrder": 5,
+          "optional": false
+        },
+        {
+          "code": "COURT_VISION",
+          "label": "Court vision",
+          "sortOrder": 6,
+          "optional": false
+        },
+        {
+          "code": "FITNESS",
+          "label": "Fitness",
+          "sortOrder": 7,
+          "optional": false
+        }
+      ],
+      "attributes": [
+        {
+          "code": "POSITION",
+          "label": "Position",
+          "type": "ENUM",
+          "options": [
+            "Point guard",
+            "Shooting guard",
+            "Small forward",
+            "Power forward",
+            "Center"
+          ]
+        }
+      ],
+      "skillBadges": [
+        {
+          "code": "BASKETBALL_SHOOTING_7",
+          "skillCode": "SHOOTING",
+          "minScore": 7,
+          "label": "Sharpshooter"
+        }
+      ]
+    },
+    {
+      "code": "PICKLEBALL",
+      "name": "Pickleball",
+      "nameHi": null,
+      "abbr": "PB",
+      "color": "#0891B2",
+      "sortOrder": 8,
+      "enabled": true,
+      "venueTypes": [
+        {
+          "code": "INDOOR_COURT",
+          "label": "Indoor court"
+        },
+        {
+          "code": "OUTDOOR_COURT",
+          "label": "Outdoor court"
+        }
+      ],
+      "skills": [
+        {
+          "code": "DINKS",
+          "label": "Dinks",
+          "sortOrder": 1,
+          "optional": false
+        },
+        {
+          "code": "THIRD_SHOT_DROP",
+          "label": "Third-shot drop",
+          "sortOrder": 2,
+          "optional": false
+        },
+        {
+          "code": "SERVE_RETURN",
+          "label": "Serve & return",
+          "sortOrder": 3,
+          "optional": false
+        },
+        {
+          "code": "VOLLEYS",
+          "label": "Volleys",
+          "sortOrder": 4,
+          "optional": false
+        },
+        {
+          "code": "POSITIONING",
+          "label": "Court positioning",
+          "sortOrder": 5,
+          "optional": false
+        },
+        {
+          "code": "MATCH_PLAY",
+          "label": "Match play",
+          "sortOrder": 6,
+          "optional": false
+        }
+      ],
+      "attributes": [
+        {
+          "code": "EVENT",
+          "label": "Main event",
+          "type": "ENUM",
+          "options": [
+            "Singles",
+            "Doubles",
+            "Mixed"
+          ]
+        }
+      ],
+      "skillBadges": [
+        {
+          "code": "PICKLEBALL_THIRD_SHOT_DROP_7",
+          "skillCode": "THIRD_SHOT_DROP",
+          "minScore": 7,
+          "label": "Kitchen master"
+        }
+      ]
+    },
+    {
+      "code": "SWIMMING",
+      "name": "Swimming",
+      "nameHi": null,
+      "abbr": "SW",
+      "color": "#0EA5E9",
+      "sortOrder": 9,
+      "enabled": true,
+      "venueTypes": [
+        {
+          "code": "POOL_25M",
+          "label": "25 m pool"
+        },
+        {
+          "code": "POOL_50M",
+          "label": "50 m pool"
+        }
+      ],
+      "skills": [
+        {
+          "code": "FREESTYLE",
+          "label": "Freestyle",
+          "sortOrder": 1,
+          "optional": false
+        },
+        {
+          "code": "BACKSTROKE",
+          "label": "Backstroke",
+          "sortOrder": 2,
+          "optional": false
+        },
+        {
+          "code": "BREASTSTROKE",
+          "label": "Breaststroke",
+          "sortOrder": 3,
+          "optional": false
+        },
+        {
+          "code": "BUTTERFLY",
+          "label": "Butterfly",
+          "sortOrder": 4,
+          "optional": false
+        },
+        {
+          "code": "STARTS_TURNS",
+          "label": "Starts & turns",
+          "sortOrder": 5,
+          "optional": false
+        },
+        {
+          "code": "ENDURANCE",
+          "label": "Endurance",
+          "sortOrder": 6,
+          "optional": false
+        }
+      ],
+      "attributes": [
+        {
+          "code": "MAIN_STROKE",
+          "label": "Main stroke",
+          "type": "ENUM",
+          "options": [
+            "Freestyle",
+            "Backstroke",
+            "Breaststroke",
+            "Butterfly",
+            "Individual medley"
+          ]
+        }
+      ],
+      "skillBadges": [
+        {
+          "code": "SWIMMING_BUTTERFLY_6",
+          "skillCode": "BUTTERFLY",
+          "minScore": 6,
+          "label": "Butterfly unlocked"
+        }
+      ]
+    },
+    {
+      "code": "ATHLETICS",
+      "name": "Athletics",
+      "nameHi": null,
+      "abbr": "AT",
+      "color": "#65A30D",
+      "sortOrder": 10,
+      "enabled": true,
+      "venueTypes": [
+        {
+          "code": "TRACK",
+          "label": "Track"
+        },
+        {
+          "code": "GROUND",
+          "label": "Ground"
+        }
+      ],
+      "skills": [
+        {
+          "code": "SPEED",
+          "label": "Speed",
+          "sortOrder": 1,
+          "optional": false
+        },
+        {
+          "code": "ENDURANCE",
+          "label": "Endurance",
+          "sortOrder": 2,
+          "optional": false
+        },
+        {
+          "code": "EVENT_TECHNIQUE",
+          "label": "Event technique",
+          "sortOrder": 3,
+          "optional": false
+        },
+        {
+          "code": "STRENGTH",
+          "label": "Strength",
+          "sortOrder": 4,
+          "optional": false
+        },
+        {
+          "code": "FLEXIBILITY",
+          "label": "Flexibility",
+          "sortOrder": 5,
+          "optional": false
+        },
+        {
+          "code": "RACE_STRATEGY",
+          "label": "Race strategy",
+          "sortOrder": 6,
+          "optional": false
+        }
+      ],
+      "attributes": [
+        {
+          "code": "EVENT_GROUP",
+          "label": "Event group",
+          "type": "ENUM",
+          "options": [
+            "Sprints",
+            "Middle distance",
+            "Long distance",
+            "Jumps",
+            "Throws",
+            "Hurdles"
+          ]
+        }
+      ],
+      "skillBadges": [
+        {
+          "code": "ATHLETICS_SPEED_8",
+          "skillCode": "SPEED",
+          "minScore": 8,
+          "label": "Lightning feet"
+        }
+      ]
+    }
+  ]
+}
