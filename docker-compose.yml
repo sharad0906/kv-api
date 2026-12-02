@@ -4,7 +4,8 @@ name: kv-app
 services:
   api:
     build: .
-    ports: ["3000:3000"]
+    ports: ["3200:3200"]
+    # PORT=3200 is the default (D-16)
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment: &env
       NODE_ENV: development

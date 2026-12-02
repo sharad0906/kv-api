@@ -17,6 +17,7 @@
     "db:pull": "prisma db pull",
     "prisma:generate": "prisma generate",
     "seed:ref": "ts-node seed/seed-ref.ts",
+    "seed:admin": "ts-node seed/seed-admin.ts",
     "seed:demo": "ts-node seed/seed-demo.ts"
   },
   "dependencies": {

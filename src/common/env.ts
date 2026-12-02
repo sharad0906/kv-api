@@ -1,7 +1,7 @@
 export const env = {
   get nodeEnv() { return process.env.NODE_ENV ?? 'development'; },
   get isProd() { return (process.env.NODE_ENV ?? 'development') === 'production'; },
-  get port() { return Number(process.env.PORT ?? 3000); },
+  get port() { return Number(process.env.PORT ?? 3200); },
   get databaseUrl() { return process.env.DATABASE_URL ?? ''; },
   get redisUrl() { return process.env.REDIS_URL ?? 'redis://localhost:6379'; },
   get redisPrefix() { return process.env.REDIS_PREFIX ?? 'kv:'; },
