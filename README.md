@@ -7,7 +7,7 @@ External services are mock adapters when `ADAPTER_MODE=mock` (default): OTP is a
 1. Start infra from the workspace root: `docker compose up -d` (postgres :5544, redis :6390).
 2. `cp .env.example .env` and fill `DATABASE_URL`, `REDIS_URL` from the root `.env` values.
 3. `npm ci && npx prisma migrate deploy && npx prisma generate`
-4. `npm run seed:ref` (sports, skills, badges, config, cities), then `npm run seed:admin` (PLATFORM_ADMIN demo login 9000000009, OTP 123456). `npm run seed:demo` arrives with the demo-data ticket.
+4. `npm run seed:ref` (sports, skills, badges, config, cities), then `npm run seed:admin` (PLATFORM_ADMIN demo login 9000000009, OTP 123456). `npm run seed:demo` loads the PRD section 16 demo data (60 coaches, 80 batches, 300 players, 90 days of history; run once per database, re-runs are skipped; reset the DB to reseed). Demo logins (OTP 123456): student 9000000001 (Sneha Menon), parent 9000000002 (Ananya and Kabir), coach 9000000003 (Ravi Kumar, volleyball), admin 9000000009. Run `npx prisma migrate deploy` first.
 5. `npm run start:dev` (API on :3200, docs at `/v1/docs`) and `npm run worker` (BullMQ worker, after `npm run build`).
 
 ## Tests

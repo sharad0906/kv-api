@@ -8,7 +8,7 @@ describe('student side: my sessions, home, favourites and seat alerts (US-SESS-0
   beforeAll(async () => { ctx = await createTestApp(); enr = ctx.app.get(EnrolmentsService); });
   afterAll(async () => { ctx.clock.unfreeze(); await ctx.app.close(); });
   const key = () => `st-key-${Date.now()}-${n++}`;
-  const spot = () => ({ lat: 21 + Math.random() * 2, lng: 79 + Math.random() * 2 });
+  const spot = () => ({ lat: 26 + Math.random() * 2, lng: 86 + Math.random() * 2 }); // own region: search.spec uses 21-23 N, 79-81 E
 
   async function setup(batchExtra: any = {}, geo = spot()) {
     const coach = await makeVenueCoach(ctx, 'Ravi Kumar', { ...geo, area: 'Kadavanthra' });
