@@ -22,6 +22,7 @@ import { EnrolmentsModule } from './modules/enrolments/enrolments.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { StudentModule } from './modules/student/student.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
+import { AssessmentsModule } from './modules/assessments/assessments.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { SearchModule } from './modules/search/search.module';
@@ -39,7 +40,7 @@ import { ReferenceModule } from './modules/reference/reference.module';
 class CoreModule {}
 
 @Module({
-  imports: [CoreModule, AdaptersModule, NotificationsModule, WebhooksModule, AuthModule, PlayersModule, MeModule, ReferenceModule, CoachModule, VenuesModule, AdminModule, BatchesModule, SlotsModule, ScheduleModule, BookingsModule, SearchModule, EnrolmentsModule, PaymentsModule, StudentModule, AttendanceModule, ChatModule],
+  imports: [CoreModule, AdaptersModule, NotificationsModule, WebhooksModule, AuthModule, PlayersModule, MeModule, ReferenceModule, CoachModule, VenuesModule, AdminModule, BatchesModule, SlotsModule, ScheduleModule, BookingsModule, SearchModule, EnrolmentsModule, PaymentsModule, StudentModule, AttendanceModule, ChatModule, AssessmentsModule],
   controllers: [HealthController, DocsController],
   providers: [
     { provide: APP_FILTER, useClass: ProblemFilter },

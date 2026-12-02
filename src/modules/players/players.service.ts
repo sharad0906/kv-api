@@ -182,34 +182,6 @@ export class PlayersService {
   }
 
   /** S07 per-sport summary. Rank and latest assessment arrive with the leaderboard and assessment modules. */
-  async sportSummary(user: AuthUser, playerId: string, sportCode: string) {
-    await this.access(user, playerId);
-    if (!(await this.prisma.sports.findUnique({ where: { code: sportCode } }))) throw new AppError('NOT_FOUND', 'Unknown sport', 404);
-    const now = this.clock.now();
-    const today = istDateOf(now);
-    const monthStart = new Date(new Date(`${today.slice(0, 7)}-01T00:00:00Z`).getTime() - 330 * 60_000);
-    const [rating, attendedAll, assessments, held, attended, badges, enrol] = await Promise.all([
-      this.prisma.player_ratings.findUnique({ where: { player_id_sport_code: { player_id: playerId, sport_code: sportCode } } }),
-      this.prisma.attendance.count({ where: { player_id: playerId, status: 'PRESENT', sessions: { sport_code: sportCode } } }),
-      this.prisma.assessments.count({ where: { player_id: playerId, sport_code: sportCode } }),
-      this.prisma.session_participants.count({ where: { player_id: playerId, sessions: { sport_code: sportCode, status: { not: 'CANCELLED' }, starts_at: { gte: monthStart, lt: now } } } }),
-      this.prisma.attendance.count({ where: { player_id: playerId, status: 'PRESENT', sessions: { sport_code: sportCode, starts_at: { gte: monthStart, lt: now } } } }),
-      this.prisma.player_badges.findMany({ where: { player_id: playerId, OR: [{ sport_code: sportCode }, { sport_code: null }] }, include: { badges: true }, orderBy: { awarded_at: 'desc' } }),
-      this.prisma.enrolments.findFirst({ where: { player_id: playerId, status: { in: ['ACTIVE', 'RENEWAL_DUE'] }, batches: { sport_code: sportCode } }, include: { batches: { include: { coaches: true } } } }),
-    ]);
-    const c = enrol?.batches.coaches;
-    return {
-      sportCode,
-      rating: rating?.rating ?? null,
-      ratingProvisional: rating == null || rating.rating == null,
-      ratingEligibility: { attendedSessions: attendedAll, hasAssessment: assessments > 0 },
-      rank: null,
-      attendanceThisMonth: { attended, held },
-      ...(c ? { currentCoach: { id: c.id, displayName: c.display_name, initials: c.display_name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase(), photoUrl: null } } : {}),
-      badges: badges.map((x) => ({ code: x.badge_code, label: x.badges.label, awardedAt: x.awarded_at.toISOString() })),
-    };
-  }
-
   // ---------- consents (BR-40) ----------
 
   /** Current state per consent type (latest record wins). */

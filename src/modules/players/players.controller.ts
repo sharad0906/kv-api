@@ -11,7 +11,6 @@ export class PlayersController {
   @Patch(':id') patch(@CurrentUser() u: AuthUser, @Param('id', new ParseUUIDPipe()) id: string, @Body() b: unknown) { return this.players.update(u, id, b); }
   @Put(':id/sports/:sportCode') @HttpCode(204)
   async putSport(@CurrentUser() u: AuthUser, @Param('id', new ParseUUIDPipe()) id: string, @Param('sportCode') code: string, @Body() b: unknown) { await this.players.putSport(u, id, code, b); }
-  @Get(':id/sports/:sportCode') sport(@CurrentUser() u: AuthUser, @Param('id', new ParseUUIDPipe()) id: string, @Param('sportCode') code: string) { return this.players.sportSummary(u, id, code); }
   @Get(':id/consents') consents(@CurrentUser() u: AuthUser, @Param('id', new ParseUUIDPipe()) id: string) { return this.players.getConsents(u, id); }
   @Post(':id/consents') @HttpCode(201)
   setConsents(@CurrentUser() u: AuthUser, @Param('id', new ParseUUIDPipe()) id: string, @Body() b: unknown, @Req() req: any, @Headers('x-device-id') device?: string) {
