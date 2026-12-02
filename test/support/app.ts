@@ -59,3 +59,25 @@ export async function upload(ctx: TestCtx, auth: { Authorization: string }, purp
 export async function firstCity(ctx: TestCtx) {
   return (await ctx.http().get('/v1/cities')).body[0] as { id: string };
 }
+
+export const sportBody = { yearsCoaching: 10, playingLevel: 'STATE', specialisations: ['Setter'], minAge: 10, maxAge: 40 };
+
+/** Coach with VOLLEYBALL on the profile and one venue (INDOOR). */
+export async function makeVenueCoach(ctx: TestCtx, name = 'Ravi Kumar') {
+  const c = await makeCoach(ctx, name);
+  const city = await firstCity(ctx);
+  await ctx.http().put('/v1/coach/sports/VOLLEYBALL').set(c.auth).send(sportBody).expect(200);
+  const v = await ctx.http().post('/v1/venues').set(c.auth).send({
+    name: 'Court One', address: '12 Marine Drive', cityId: city.id, lat: 9.97, lng: 76.28, sports: [{ sportCode: 'VOLLEYBALL', venueType: 'INDOOR' }],
+  }).expect(201);
+  return { ...c, venueId: v.body.id as string, cityId: city.id };
+}
+
+export function batchBody(venueId: string, extra: any = {}) {
+  const start = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  return {
+    sportCode: 'VOLLEYBALL', venueId, title: 'Evening Advanced', level: 'ADVANCED', minAge: 18, maxAge: 40, gender: 'OPEN',
+    schedule: [{ weekday: 1, startTime: '18:00', durationMin: 90 }, { weekday: 3, startTime: '18:00', durationMin: 90 }],
+    capacity: 12, feeType: 'MONTHLY', feePaise: 250000, trialAllowed: true, startDate: start, status: 'ACTIVE', ...extra,
+  };
+}

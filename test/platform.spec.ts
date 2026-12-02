@@ -30,3 +30,23 @@ describe('platform: problem+json, health, docs, contract harness', () => {
     expect(() => expectContract({ ...bad, status: 418 }, '/cities', 'get')).toThrow(/does not declare/);
   });
 });
+
+describe('seed:admin (D-23)', () => {
+  it('is idempotent and the admin can log in with the mock OTP', async () => {
+    const ctx = await createTestApp();
+    try {
+      const { PrismaClient } = await import('@prisma/client');
+      const { seedAdmin, ADMIN_PHONE } = await import('../seed/lib/admin');
+      const p = new PrismaClient();
+      const a = await seedAdmin(p); const b = await seedAdmin(p);
+      await p.$disconnect();
+      expect(a).toBe(b);
+      await ctx.http().post('/v1/auth/otp').send({ phone: ADMIN_PHONE }).expect(202);
+      const v = await ctx.http().post('/v1/auth/verify').send({ phone: ADMIN_PHONE, otp: '123456' }).expect(200);
+      expect(v.body.isNewUser).toBe(false);
+      const me = await ctx.http().get('/v1/me').set('Authorization', `Bearer ${v.body.accessToken}`).expect(200);
+      expect(me.body.roles).toEqual(['PLATFORM_ADMIN']);
+      await ctx.http().get('/v1/admin/verifications').set('Authorization', `Bearer ${v.body.accessToken}`).expect(200);
+    } finally { await ctx.app.close(); }
+  });
+});
