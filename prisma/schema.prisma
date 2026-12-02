@@ -29,6 +29,7 @@ model academies {
   coaches           coaches[]
   payouts           payouts[]
   venues            venues[]
+  academy_invites   academy_invites[]
 }
 
 model analytics_events {
@@ -816,6 +817,7 @@ model user_sports {
 }
 
 model users {
+  academy_invites_sent                                 academy_invites[]
   id                                                  String               @id @db.Uuid
   phone_e164                                          String               @unique @db.VarChar(16)
   name                                                String?
@@ -1104,4 +1106,16 @@ enum verification_status {
   VERIFIED
   REJECTED
   SUSPENDED
+}
+
+model academy_invites {
+  id                 String    @id @db.Uuid
+  academy_id         String    @db.Uuid
+  phone_e164         String    @db.VarChar(16)
+  status             String    @default("PENDING")
+  invited_by_user_id String    @db.Uuid
+  created_at         DateTime  @default(now()) @db.Timestamptz(6)
+  decided_at         DateTime? @db.Timestamptz(6)
+  academies          academies @relation(fields: [academy_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users              users     @relation(fields: [invited_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }

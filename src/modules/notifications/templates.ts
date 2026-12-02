@@ -46,6 +46,8 @@ export const TEMPLATES: Record<string, Template> = {
   ASSESSMENT_NEW: { channels: ['PUSH', 'INBOX'], category: 'ASSESSMENTS' },
   REVIEW_PROMPT: { channels: ['PUSH', 'INBOX'], category: 'REMINDERS' },
   MESSAGE_NEW: { channels: ['PUSH'], category: 'MESSAGES' },
+  ACADEMY_INVITE: { channels: ['PUSH', 'INBOX'], category: null },
+  ACADEMY_COACH_JOINED: { channels: ['PUSH', 'INBOX'], category: null },
   PAYOUT_FAILED: { channels: ['PUSH', 'INBOX'], category: 'PAYMENTS' },
   PAYOUT_SENT: { channels: ['PUSH', 'INBOX'], category: 'PAYMENTS' },
   BADGE_EARNED: { channels: ['PUSH', 'INBOX'], category: 'ASSESSMENTS' },
