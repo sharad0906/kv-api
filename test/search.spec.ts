@@ -126,14 +126,14 @@ describe('discovery: coach search (BR-55, BR-01) and public profile (US-DISC-01,
   });
 
   it('BR-01: a sport that is not live in the city is hidden until the threshold or a force-enable', async () => {
-    const pune = { lat: 18.5204 + (Math.random() - 0.5) * 0.02, lng: 73.8567 + (Math.random() - 0.5) * 0.02 };
+    const pune = { lat: 18.5204 + (Math.random() - 0.5) * 0.24, lng: 73.8567 + (Math.random() - 0.5) * 0.24 }; // wide jitter: earlier runs leave coaches in the shared test DB
     const v = await login(ctx);
     const c = await coachAt(pune, 'Pune Pia');
     await ctx.prisma.sport_city_overrides.deleteMany({ where: { sport_code: 'VOLLEYBALL', city_id: cityId('Pune') } });
     expect(ids(await search(v, pune).expect(200))).not.toContain(c.coachId);
     expect((await search(v, pune).expect(200)).body.items).toEqual([]);
     await ctx.prisma.sport_city_overrides.upsert({ where: { sport_code_city_id: { sport_code: 'VOLLEYBALL', city_id: cityId('Pune') } }, update: { force_enabled: true }, create: { sport_code: 'VOLLEYBALL', city_id: cityId('Pune'), force_enabled: true } });
-    try { expect(ids(await search(v, pune).expect(200))).toContain(c.coachId); }
+    try { expect(ids(await search(v, pune, { radiusKm: 2 }).expect(200))).toContain(c.coachId); }
     finally { await ctx.prisma.sport_city_overrides.deleteMany({ where: { sport_code: 'VOLLEYBALL', city_id: cityId('Pune') } }); }
   });
 

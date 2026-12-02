@@ -1,6 +1,6 @@
 /** Tiny in-process hook bus so modules can react to each other without circular imports (e.g. batch closed -> refunds). */
 type Handler = (id: string) => Promise<unknown> | unknown;
-type Event = 'batch.closed' | 'booking.cancelled';
+type Event = 'batch.closed' | 'booking.cancelled' | 'account.deletion_requested' | 'consent.withdrawn';
 const handlers = new Map<string, Handler>();
 export const Hooks = {
   /** One handler per (event, owner): re-registering (e.g. a second Nest app in tests) replaces the old one. */

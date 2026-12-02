@@ -1,3 +1,4 @@
+import { Hooks } from '../../common/hooks';
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { STORAGE, Storage } from '../../adapters/storage/storage';
@@ -222,8 +223,9 @@ export class PlayersService {
       })),
     });
     if (wasGranted && dp && !dp.granted) {
-      // BR-40 effects (end enrolments at cycle end, schedule deletion after 30 days) are run by the DPDP job (BE-41); record the request now
+      // BR-40 effects are run by DpdpService via the hook below
       await this.prisma.audit_log.create({ data: { actor_user_id: user.id, action: 'CONSENT_DATA_PROCESSING_WITHDRAWN', entity_type: 'player', entity_id: playerId, after: { textVersion: b.textVersion }, created_at: now } });
+      await Hooks.emit('consent.withdrawn', playerId); // end enrolments at cycle end, schedule deletion (BE-41)
     }
     return this.consentState(playerId);
   }

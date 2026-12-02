@@ -1,3 +1,4 @@
+import { Hooks } from '../../common/hooks';
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppConfig } from '../../common/app-config.service';
@@ -112,6 +113,7 @@ export class MeService {
       this.prisma.refresh_tokens.updateMany({ where: { user_id: userId, revoked_at: null }, data: { revoked_at: now } }),
       this.prisma.audit_log.create({ data: { actor_user_id: userId, action: 'ACCOUNT_DELETION_REQUESTED', entity_type: 'user', entity_id: userId } }),
     ]);
+    await Hooks.emit('account.deletion_requested', userId); // DPDP effects (BE-41)
   }
 
   async addRole(user: AuthUser, body: unknown) {
