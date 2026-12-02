@@ -1,0 +1,27 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env: { POSTGRES_USER: kv, POSTGRES_PASSWORD: ci, POSTGRES_DB: khelveer }
+        ports: ["5544:5432"]
+        options: --health-cmd "pg_isready -U kv" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6390:6379"]
+    env:
+      DATABASE_URL: postgresql://kv:ci@localhost:5544/khelveer
+      REDIS_URL: redis://localhost:6390
+      OPENAPI_PATH: ${{ github.workspace }}/spec/api/openapi.yaml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test

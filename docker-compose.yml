@@ -1,0 +1,21 @@
+# api + worker only. Infra (postgres, redis, minio) comes from the workspace-root docker-compose.yml.
+# Usage (from backend/): docker compose --env-file ../.env up --build
+name: kv-app
+services:
+  api:
+    build: .
+    ports: ["3000:3000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment: &env
+      NODE_ENV: development
+      ADAPTER_MODE: mock
+      DATABASE_URL: postgresql://${PG_USER:-kv}:${PG_PASSWORD}@host.docker.internal:${PG_PORT:-5544}/${PG_DB:-khelveer}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@host.docker.internal:${REDIS_PORT:-6390}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-please-change-0123456789}
+      S3_ENDPOINT: http://host.docker.internal:${MINIO_PORT:-9100}
+      S3_BUCKET: khelveer-dev
+  worker:
+    build: .
+    command: ["node", "dist/src/worker.js"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment: *env
