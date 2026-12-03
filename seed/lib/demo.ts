@@ -3,13 +3,14 @@ import { uuidV5 } from '../../src/common/ids';
 import { coachScore, playerRating } from '../../src/domain/scores';
 import { addDays, addMonths, istDateOf, isoWeekday, istToUtc } from '../../src/domain/time';
 import sportsJson from '../data/sports.json';
+import { seedAcademyOwner } from './academy-demo';
 import { seedAdmin } from './admin';
 import { CITIES, cityId, seedReference } from './ref';
 
 /** PRD section 16 demo data. Deterministic (fixed PRNG seed, derived ids); dates are relative to "now". Run once per database. */
 const NS = '3d8f2b7a-1c64-4e0a-9d2e-5a7b6c8d9e01';
 const id = (k: string) => uuidV5(`demo:${k}`, NS);
-export const DEMO_LOGINS = { student: '9000000001', parent: '9000000002', coach: '9000000003', freshStudent: '9000000004', freshCoach: '9000000005', admin: '9000000009' };
+export const DEMO_LOGINS = { student: '9000000001', parent: '9000000002', coach: '9000000003', freshStudent: '9000000004', freshCoach: '9000000005', academyOwner: '9000000006', admin: '9000000009' };
 
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const rand = rng(20261201);
@@ -38,6 +39,7 @@ export async function seedDemo(prisma: PrismaClient, log: (m: string) => void = 
   await seedReference(prisma);
   const adminId = await seedAdmin(prisma);
   await seedFreshLogins(prisma);
+  await seedAcademyOwner(prisma, DEMO_LOGINS.academyOwner, log);
   if (await prisma.users.findUnique({ where: { phone_e164: `+91${DEMO_LOGINS.coach}` } })) { log('demo data already present: nothing to do (reset the database to reseed)'); return { skipped: true }; }
 
   const now = new Date();

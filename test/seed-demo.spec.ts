@@ -33,16 +33,17 @@ describe('seed:demo (PRD section 16, BE-29)', () => {
     expect(result.skipped).toBe(false);
     expect(await prisma.cities.count()).toBe(3);
     expect(await prisma.sports.count({ where: { enabled: true } })).toBe(10);
-    const freshCoach = { users: { phone_e164: '+919000000005' } };
+    const freshCoach = { OR: [{ users: { phone_e164: '+919000000005' } }, { academies: { name: 'Kochi Smash Academy' } }] };
     expect(await prisma.coaches.count({ where: { NOT: freshCoach } })).toBe(60);
     for (const s of await prisma.sports.findMany()) expect(await prisma.coach_sports.count({ where: { sport_code: s.code, coaches: { NOT: freshCoach } } })).toBe(6);
     expect(await prisma.coach_sports.count({ where: { status: 'VERIFIED' } })).toBeGreaterThan(40);
     expect(await prisma.coach_sports.count({ where: { status: { not: 'VERIFIED' }, coaches: { NOT: freshCoach } } })).toBeGreaterThan(0);
-    expect(await prisma.coaches.count({ where: { academy_id: { not: null } } })).toBe(4);
-    expect(await prisma.batches.count()).toBe(80);
-    const freshPlayer = { owner_user_id: { not: (await prisma.users.findUniqueOrThrow({ where: { phone_e164: '+919000000004' } })).id } };
+    expect(await prisma.coaches.count({ where: { academy_id: { not: null }, academies: { name: { not: 'Kochi Smash Academy' } } } })).toBe(4);
+    expect(await prisma.batches.count({ where: { coaches: { NOT: { academies: { name: 'Kochi Smash Academy' } } } } })).toBe(80);
+    const freshPlayer = { users: { phone_e164: { notIn: ['+919000000004', ...[121, 122, 123, 124, 125, 126].map((n) => `+919000000${n}`)] } } };
     expect(await prisma.players.count({ where: freshPlayer })).toBe(300);
     expect(await prisma.players.count({ where: { is_self: false } })).toBe(40);
+    expect(await prisma.venues.count({ where: { academies: { name: 'Kochi Smash Academy' } } })).toBe(2);
     expect(await prisma.venues.count()).toBeGreaterThanOrEqual(25);
     const kids = await prisma.players.groupBy({ by: ['owner_user_id'], where: { is_self: false }, _count: true });
     expect(Math.max(...kids.map((k) => k._count))).toBeLessThanOrEqual(6); // BR-40 limit holds in the demo data too
@@ -55,9 +56,10 @@ describe('seed:demo (PRD section 16, BE-29)', () => {
     expect(await prisma.sessions.count({ where: { status: 'SCHEDULED', starts_at: { gt: new Date() } } })).toBeGreaterThan(100);
     expect(await prisma.attendance.count({ where: { status: 'PRESENT' } })).toBeGreaterThan(1000);
     expect(await prisma.attendance.count({ where: { status: { in: ['ABSENT', 'EXCUSED'] } } })).toBeGreaterThan(50);
-    const pay = await prisma.payments.count({ where: { status: 'CAPTURED' } });
+    const pay = await prisma.payments.count({ where: { status: 'CAPTURED', coaches: { NOT: { academies: { name: 'Kochi Smash Academy' } } } } });
     expect(pay).toBeGreaterThan(200);
     expect(await prisma.invoices.count()).toBe(pay);
+    expect(await prisma.payments.count({ where: { status: 'CAPTURED', coaches: { academies: { name: 'Kochi Smash Academy' } } } })).toBe(12);
     expect(await prisma.reviews.count()).toBeGreaterThan(50);
     expect(await prisma.assessments.count()).toBeGreaterThan(100);
     expect(await prisma.coach_scores.count()).toBeGreaterThan(40);
