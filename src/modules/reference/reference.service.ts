@@ -7,6 +7,7 @@ import { newId } from '../../common/ids';
 import { AppError } from '../../common/problem';
 import { PrismaService } from '../../common/prisma.service';
 import { parse } from '../../common/validation';
+import { resolveCity } from './geo';
 import { cityDto } from '../me/presenters';
 
 const sportRequestSchema = z.object({
@@ -32,6 +33,12 @@ export class ReferenceService {
     private readonly clock: Clock,
     @Inject(STORAGE) private readonly storage: Storage,
   ) {}
+
+  /** Onboarding: nearest active city to a position and whether it is inside the supported radius. */
+  async resolveGeo(lat: unknown, lng: unknown) {
+    const q = parse(z.object({ lat: z.coerce.number().min(-90).max(90), lng: z.coerce.number().min(-180).max(180) }), { lat, lng });
+    return resolveCity(this.prisma, q.lat, q.lng);
+  }
 
   async cities() {
     const rows = await this.prisma.cities.findMany({ where: { is_active: true }, orderBy: { name: 'asc' } });

@@ -825,6 +825,8 @@ model users {
   avatar_key                                          String?
   language                                            String               @default("en") @db.VarChar(5)
   city_id                                             String?              @db.Uuid
+  lat                                                 Decimal?             @db.Decimal(5, 2)
+  lng                                                 Decimal?             @db.Decimal(5, 2)
   last_active_role                                    role_type?
   kyc_status                                          kyc_status           @default(NOT_STARTED)
   kyc_ref                                             String?

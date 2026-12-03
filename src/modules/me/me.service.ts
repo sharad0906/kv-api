@@ -9,6 +9,7 @@ import { newId } from '../../common/ids';
 import { AppError } from '../../common/problem';
 import { PrismaService } from '../../common/prisma.service';
 import { parse } from '../../common/validation';
+import { resolveCity } from '../reference/geo';
 import { cityDto, maskPhone } from './presenters';
 import { PlayersService } from '../players/players.service';
 
@@ -30,10 +31,12 @@ const patchSchema = z.object({
   email: z.string().email().max(200).optional(),
   language: z.enum(['en', 'hi']).optional(),
   cityId: z.string().uuid().optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
   avatarKey: z.string().max(300).optional(),
   whatsappOptIn: z.boolean().optional(),
   lastActiveRole: roleEnum.optional(),
-}).strict();
+}).strict().refine((v) => (v.lat === undefined) === (v.lng === undefined), { message: 'lat and lng must be sent together', path: ['lat'] });
 const rolesSchema = z.object({ role: roleEnum, selfPlayer: playerCreateSchema.optional() });
 const sportsSchema = z.object({ sportCodes: z.array(z.string().min(1)).min(1).max(30) });
 const deviceSchema = z.object({
@@ -71,6 +74,7 @@ export class MeService {
       ...(u.email ? { email: u.email } : {}),
       language: u.language,
       ...(u.cities ? { city: cityDto(u.cities) } : {}),
+      ...(u.lat !== null && u.lng !== null ? { lat: Number(u.lat), lng: Number(u.lng) } : {}),
       ...(u.avatar_key ? { avatarUrl: await this.storage.presignGet(u.avatar_key) } : {}),
       roles: u.user_roles.map((r) => r.role),
       ...(u.last_active_role ? { lastActiveRole: u.last_active_role } : {}),
@@ -96,10 +100,18 @@ export class MeService {
     if (b.avatarKey && !(await this.prisma.uploads.findFirst({ where: { key: b.avatarKey, owner_user_id: user.id } }))) {
       throw new AppError('VALIDATION_FAILED', 'avatarKey must come from POST /uploads', 422, [{ field: 'avatarKey', message: 'unknown upload key' }]);
     }
+    // Coarse location (2 decimals, about 1 km). Without an explicit cityId, a position near a supported city sets it.
+    const lat = b.lat === undefined ? undefined : Math.round(b.lat * 100) / 100;
+    const lng = b.lng === undefined ? undefined : Math.round(b.lng * 100) / 100;
+    let cityId = b.cityId;
+    if (!cityId && lat !== undefined && lng !== undefined) {
+      const r = await resolveCity(this.prisma, lat, lng);
+      if (r.supported) cityId = r.cityId!;
+    }
     await this.prisma.users.update({
       where: { id: user.id },
       data: {
-        name: b.name, email: b.email, language: b.language, city_id: b.cityId, avatar_key: b.avatarKey,
+        lat, lng, name: b.name, email: b.email, language: b.language, city_id: cityId, avatar_key: b.avatarKey,
         whatsapp_opt_in: b.whatsappOptIn, last_active_role: b.lastActiveRole, updated_at: this.clock.now(),
       },
     });
