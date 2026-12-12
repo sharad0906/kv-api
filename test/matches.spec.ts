@@ -38,7 +38,7 @@ describe('Phase 2 friendly matches: setup, scoring, undo, commentary, confirm, r
     expect(res.body.slots.map((s: any) => s.status)).toEqual(['ACCEPTED', 'INVITED']);
     const id = res.body.id;
     expect(res.body.me.canStart).toBe(false); // not ready yet
-    expectProblem(await ctx.http().post(`${S}/matches/${id}/start`).set(a.auth), 409, 'CONFLICT');
+    expectProblem(await ctx.http().post(`${S}/matches/${id}/start`).set(a.auth), 409, 'PLAYERS_PENDING');
     const mine = await ctx.http().get(`${S}/matches?needsMyAction=true`).set(b.auth).expect(200);
     expectContract(mine, '/matches', 'get'); expect(mine.body.items.map((m: any) => m.id)).toContain(id);
     expectProblem(await ctx.http().post(`${S}/matches/${id}/invites/accept`).set((await mk()).auth).send({}), 404, 'NOT_FOUND');
@@ -252,7 +252,9 @@ describe('Phase 2 friendly matches: setup, scoring, undo, commentary, confirm, r
     const board = await ctx.http().get(`${S}/leaderboards?type=PLAYER&sportCode=BADMINTON&scope=INDIA&limit=50`).set(a.auth).expect(200);
     expectContract(board, '/leaderboards', 'get');
     expect(board.body.comingSoon).toBeUndefined();
-    const mineE = board.body.items.find((e: any) => e.entityId === a.playerId); const theirs = board.body.items.find((e: any) => e.entityId === b.playerId);
+    const everyone: any[] = []; let bc: string | null = null; // the shared test DB accumulates 5-0 players: page through
+    do { const pg: any = await ctx.http().get(`${S}/leaderboards?type=PLAYER&sportCode=BADMINTON&scope=INDIA&limit=50${bc ? `&cursor=${bc}` : ''}`).set(a.auth).expect(200); everyone.push(...pg.body.items); bc = pg.body.nextCursor; } while (bc);
+    const mineE = everyone.find((e: any) => e.entityId === a.playerId); const theirs = everyone.find((e: any) => e.entityId === b.playerId);
     expect(mineE).toMatchObject({ isMe: true, displayName: 'Arun K.' }); expect(theirs.rank).toBeGreaterThan(mineE.rank); expect(mineE.score).toBeGreaterThan(1050);
     expect(board.body.me.entityId).toBe(a.playerId);
     const ids: string[] = []; let lc: string | null = null; // the shared test DB accumulates rated women across runs: page through

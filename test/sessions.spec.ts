@@ -73,7 +73,7 @@ describe('Play sessions, follows, scorer nomination and handover (P2 section 12)
   it('nominate then accept; handover mid-match continues the score, is audited, and locks out the old scorer', async () => {
     const [c, p2, s1, s2, s3] = [await mk('Cara'), await mk('Dev'), await mk('Sam'), await mk('Tia'), await mk('Uma')];
     const sid = (await ctx.http().post(`${S}/sessions`).set(c.auth).send({ name: 'Handover night', sportCode: 'BADMINTON', visibility: 'PUBLIC' }).expect(201)).body.id;
-    for (const u of [s1, s2]) await member(sid, c, u);
+    for (const u of [s1, s2, p2]) await member(sid, c, u);
     const m = (await queue(c, sid, { players: [{ playerId: p2.playerId }], scorerMode: 'USER', scorerUserId: s1.userId, visibility: 'PUBLIC' }).expect(201)).body;
     await ctx.http().post(`${S}/matches/${m.id}/invites/accept`).set(p2.auth).send({}).expect(200);
     expectProblem(await ctx.http().post(`${S}/matches/${m.id}/handover`).set(s1.auth).send({ userId: s2.userId }), 409, 'CONFLICT'); // not live yet
@@ -124,5 +124,57 @@ describe('Play sessions, follows, scorer nomination and handover (P2 section 12)
     expect((await ctx.http().get(`${S}/follows`).set(f.auth)).body.map((x: any) => x.targetId)).toContain(c.body.id);
     await ctx.http().delete(`${S}/competitions/${c.body.id}/follow`).set(f.auth).expect(204);
     expect((await ctx.http().get(`${S}/follows`).set(f.auth)).body).toEqual([]);
+  });
+});
+
+describe('Session match rules, reopen and clone (CC-28, D-99)', () => {
+  let ctx: TestCtx;
+  beforeAll(async () => { ctx = await createTestApp(); });
+  afterAll(async () => { await ctx.app.close(); });
+  const S = '/v1';
+  async function mk(name: string) {
+    const s = await login(ctx);
+    const me = await ctx.http().post(`${S}/me/roles`).set(s.auth).send({ role: 'STUDENT', selfPlayer: { firstName: name, lastName: 'Rao', dob: '1996-02-02', gender: 'FEMALE' } }).expect(201);
+    return { ...s, userId: me.body.id as string, playerId: me.body.players[0].id as string };
+  }
+  const queue = (owner: any, sid: string, body: any) => ctx.http().post(`${S}/sessions/${sid}/matches`).set(owner.auth).send({ category: 'SINGLES', format: 'SINGLE_GAME', pointsPerGame: 11, ...body });
+
+  it('players must be session members; userId adds someone new in one call; start waits for acceptance', async () => {
+    const [c, outsider, newbie] = [await mk('Cc'), await mk('Co'), await mk('Cn')];
+    const sid = (await ctx.http().post(`${S}/sessions`).set(c.auth).send({ name: 'Rules night', sportCode: 'BADMINTON' }).expect(201)).body.id;
+    expectProblem(await queue(c, sid, { players: [{ playerId: outsider.playerId }] }), 422, 'VALIDATION_FAILED'); // not a member
+    expectProblem(await queue(c, sid, { players: [{ invitePhone: '9876543210' }] }), 422, 'VALIDATION_FAILED');
+    const m = (await queue(c, sid, { players: [{ userId: newbie.userId }] }).expect(201)).body;
+    const sess = (await ctx.http().get(`${S}/sessions/${sid}`).set(c.auth).expect(200)).body;
+    expect(sess.members.find((x: any) => x.userId === newbie.userId)).toMatchObject({ status: 'INVITED' }); // invited to the session too
+    expect(m.me.canStart).toBe(false);
+    expectProblem(await ctx.http().post(`${S}/matches/${m.id}/start`).set(c.auth), 409, 'PLAYERS_PENDING');
+    // an invited member can be put in a match too
+    const other = await mk('Cx');
+    await ctx.http().post(`${S}/sessions/${sid}/members`).set(c.auth).send({ userId: other.userId }).expect(201);
+    await queue(c, sid, { players: [{ playerId: other.playerId }] }).expect(201);
+    // accepting the match accepts the session
+    await ctx.http().post(`${S}/matches/${m.id}/invites/accept`).set(newbie.auth).send({}).expect(200);
+    expect((await ctx.http().get(`${S}/sessions/${sid}`).set(c.auth)).body.members.find((x: any) => x.userId === newbie.userId).status).toBe('ACCEPTED');
+    const ready = await ctx.http().get(`${S}/matches/${m.id}`).set(c.auth).expect(200); expect(ready.body.me.canStart).toBe(true);
+    await ctx.http().post(`${S}/matches/${m.id}/start`).set(c.auth).expect(200);
+  });
+
+  it('reopen (creator only, CLOSED only) keeps members; clone re-invites the same group into a new OPEN session', async () => {
+    const [c, p1, p2, stranger] = [await mk('Dc'), await mk('Dp'), await mk('Dq'), await mk('Ds')];
+    const sid = (await ctx.http().post(`${S}/sessions`).set(c.auth).send({ name: 'Repeat crew', sportCode: 'BADMINTON', venue: 'Court 9', visibility: 'PUBLIC' }).expect(201)).body.id;
+    for (const u of [p1, p2]) await ctx.http().post(`${S}/sessions/${sid}/members`).set(c.auth).send({ userId: u.userId }).expect(201);
+    await ctx.http().patch(`${S}/sessions/${sid}/members/${p1.userId}`).set(p1.auth).send({ accept: true }).expect(200);
+    await ctx.http().patch(`${S}/sessions/${sid}/members/${p2.userId}`).set(p2.auth).send({ accept: false }).expect(200);
+    expectProblem(await ctx.http().post(`${S}/sessions/${sid}/reopen`).set(c.auth), 409, 'CONFLICT'); // already open
+    await ctx.http().post(`${S}/sessions/${sid}/close`).set(c.auth).expect(200);
+    expectProblem(await ctx.http().post(`${S}/sessions/${sid}/reopen`).set(stranger.auth), 403, 'FORBIDDEN');
+    const re = await ctx.http().post(`${S}/sessions/${sid}/reopen`).set(c.auth).expect(200);
+    expectContract(re, '/sessions/{id}/reopen', 'post'); expect(re.body.status).toBe('OPEN'); expect(re.body.members).toHaveLength(2);
+    const cl = await ctx.http().post(`${S}/sessions/${sid}/clone`).set(c.auth).send({}).expect(201);
+    expectContract(cl, '/sessions/{id}/clone', 'post');
+    expect(cl.body).toMatchObject({ status: 'OPEN', name: 'Repeat crew', venue: 'Court 9', visibility: 'PUBLIC' }); expect(cl.body.id).not.toBe(sid);
+    expect(cl.body.members.map((m: any) => [m.userId, m.status])).toEqual([[p1.userId, 'INVITED']]); // the one who declined is left out
+    expectProblem(await ctx.http().post(`${S}/sessions/${sid}/clone`).set(p1.auth).send({}), 403, 'FORBIDDEN');
   });
 });

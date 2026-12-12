@@ -77,6 +77,26 @@ export class SessionsService {
     return this.dto(await this.prisma.play_sessions.update({ where: { id }, data: { status: 'CLOSED' } }), user);
   }
 
+  /** creator only: CLOSED to OPEN, members and history kept */
+  async reopen(user: AuthUser, id: string) {
+    const s = await this.load(id, user, true);
+    if (s.status !== 'CLOSED') throw new AppError('CONFLICT', 'The session is already open', 409);
+    return this.dto(await this.prisma.play_sessions.update({ where: { id }, data: { status: 'OPEN' } }), user);
+  }
+  /** "Start again with same group": a new OPEN session with the same people, re-invited (declined members are left out) */
+  async clone(user: AuthUser, id: string, raw: unknown) {
+    const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), startsAt: z.string().datetime().nullable().optional() }), raw ?? {});
+    const s = await this.load(id, user, true);
+    const ms = await this.prisma.session_members.findMany({ where: { session_id: id, status: { not: 'DECLINED' }, user_id: { not: user.id } } });
+    const nid = newId();
+    await this.prisma.$transaction([
+      this.prisma.play_sessions.create({ data: { id: nid, creator_id: user.id, name: b.name ?? s.name, sport_code: s.sport_code, venue: s.venue, starts_at: b.startsAt ? new Date(b.startsAt) : null, visibility: s.visibility } }),
+      ...ms.map((m) => this.prisma.session_members.create({ data: { session_id: nid, user_id: m.user_id, role: m.role === 'SCORER' ? 'MEMBER' : m.role, status: 'INVITED' } })),
+    ]);
+    for (const m of ms) await this.notify(m.user_id, 'SESSION_INVITE', 'Play session invite', `You were invited to ${b.name ?? s.name}.`, `whistleup://sessions/${nid}`, `${nid}:${m.user_id}`);
+    return this.dto(await this.prisma.play_sessions.findUniqueOrThrow({ where: { id: nid } }), user);
+  }
+
   // ---------- members ----------
   async invite(user: AuthUser, id: string, raw: unknown) {
     const b = parse(inviteSchema, raw); const s = await this.load(id, user, true);
@@ -117,10 +137,39 @@ export class SessionsService {
     if (s.status !== 'OPEN') throw new AppError('CONFLICT', 'The session is closed', 409);
     if (raw?.sportCode && raw.sportCode !== s.sport_code) throw new AppError('VALIDATION_FAILED', 'Match sport differs from the session sport', 400, [{ field: 'sportCode', message: 'must equal the session sport' }]);
     if (raw?.scorerMode === 'USER' && !(await this.eligibleScorers(id)).includes(raw.scorerUserId)) throw new AppError('VALIDATION_FAILED', 'The scorer must be an accepted member of the session', 422, [{ field: 'scorerUserId', message: 'not a session member' }]);
+    raw = { ...raw, players: await this.sessionPlayers(user, s, raw?.players) };
     const m = await this.matches.create(user, { ...raw, sportCode: s.sport_code });
     const pos = ((await this.prisma.matches.aggregate({ where: { session_id: id }, _max: { queue_pos: true } }))._max.queue_pos ?? 0) + 1;
     await this.prisma.matches.update({ where: { id: m.id }, data: { session_id: id, queue_pos: pos } });
     return this.view.dto(await this.view.load(m.id), user.id, user.roles);
+  }
+  /**
+   * Session match rules: every player must belong to the session (invited or accepted). `{userId}` adds someone new in one call:
+   * they are invited to the session and take a slot in the match; accepting the match accepts the session.
+   */
+  private async sessionPlayers(user: AuthUser, s: any, players: any) {
+    if (!Array.isArray(players)) return players;
+    const out: any[] = [];
+    for (const p of players) {
+      if (p?.userId) {
+        const self = await this.prisma.players.findFirst({ where: { owner_user_id: p.userId, is_self: true, deleted_at: null }, include: { users: true } });
+        if (!self || self.users.deleted_at || self.users.is_suspended) throw new AppError('NOT_FOUND', 'Player not found', 404);
+        if (self.owner_user_id !== user.id) {
+          const ex = await this.prisma.session_members.findUnique({ where: { session_id_user_id: { session_id: s.id, user_id: p.userId } } });
+          if (!ex || ex.status === 'DECLINED') await this.invite(user, s.id, { userId: p.userId });
+        }
+        out.push({ sideNo: p.sideNo, playerId: self.id });
+        continue;
+      }
+      if (!p?.playerId) throw new AppError('VALIDATION_FAILED', 'Players in a session match must be session members: use userId to add someone new', 422, [{ field: 'players', message: 'use playerId of a member or userId' }]);
+      const pl = await this.prisma.players.findFirst({ where: { id: p.playerId, deleted_at: null } });
+      if (pl && pl.owner_user_id !== user.id) {
+        const mem = await this.prisma.session_members.findUnique({ where: { session_id_user_id: { session_id: s.id, user_id: pl.owner_user_id } } });
+        if (!mem || mem.status === 'DECLINED') throw new AppError('VALIDATION_FAILED', 'Every player must be a member of the session (invited or accepted): add them with userId', 422, [{ field: 'players', message: 'not a session member' }]);
+      }
+      out.push(p);
+    }
+    return out;
   }
   async reorder(user: AuthUser, id: string, raw: unknown) {
     const b = parse(z.object({ matchIds: z.array(z.string().uuid()).min(1).max(100) }), raw); const s = await this.load(id, user, true);

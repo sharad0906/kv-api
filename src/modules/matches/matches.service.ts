@@ -291,6 +291,7 @@ export class MatchesService {
     await this.prisma.match_side_players.update({ where: { id: slot.id }, data: {
       player_id: player.id, status: 'ACCEPTED', accepted_at: this.clock.now(), invite_token: null, parent_approval: minor ? 'APPROVED' : 'NOT_REQUIRED', parent_user_id: minor ? user.id : null,
     } });
+    if (m.session_id) await this.prisma.session_members.updateMany({ where: { session_id: m.session_id, user_id: user.id, status: 'INVITED' }, data: { status: 'ACCEPTED' } }); // accepting the match joins the session
     await this.notify(m.created_by_user_id, 'MATCH_INVITE_ACCEPTED', 'Player joined', 'A player accepted your match invite.', id, `acc-${slot.id}`);
     return this.view.dto(await this.view.load(id), user.id, user.roles);
   }
@@ -320,7 +321,7 @@ export class MatchesService {
     if (!this.view.canScore(m, user.id)) throw new AppError('FORBIDDEN', 'Only the scorer can start this match', 403);
     if (m.status !== 'SCHEDULED') throw new AppError('CONFLICT', 'The match was already started', 409);
     const dto = await this.view.dto(m, user.id, user.roles);
-    if (!dto.ready) throw new AppError('CONFLICT', 'Waiting for every player to accept (and a parent to approve minors)', 409);
+    if (!dto.ready) throw new AppError('PLAYERS_PENDING', 'Waiting for every player to accept (and a parent to approve minors)', 409);
     const now = this.clock.now();
     await this.prisma.$transaction(async (tx) => {
       await tx.matches.update({ where: { id }, data: { status: 'LIVE', started_at: now, updated_at: now, rally_version: { increment: 1 } } });

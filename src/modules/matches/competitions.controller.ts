@@ -47,6 +47,8 @@ export class CompetitionsController {
   @Get('sessions/:id') getSession(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.sessions.get(u, id); }
   @Patch('sessions/:id') patchSession(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.sessions.patch(u, id, b); }
   @Post('sessions/:id/close') @HttpCode(200) closeSession(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.sessions.close(u, id); }
+  @Post('sessions/:id/reopen') @HttpCode(200) reopen(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.sessions.reopen(u, id); }
+  @Post('sessions/:id/clone') @HttpCode(201) clone(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.sessions.clone(u, id, b); }
   @Post('sessions/:id/members') @HttpCode(201) invite(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.sessions.invite(u, id, b); }
   @Patch('sessions/:id/members/:userId') respondMember(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Param('userId', uuid()) uid: string, @Body() b: unknown) { return this.sessions.respond(u, id, uid, b); }
   @Delete('sessions/:id/members/:userId') removeMember(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Param('userId', uuid()) uid: string) { return this.sessions.remove(u, id, uid); }
