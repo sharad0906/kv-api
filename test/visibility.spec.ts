@@ -83,7 +83,7 @@ describe('Match context names (CC-26, D-98)', () => {
     const plain = (await ctx.http().post(`${S}/matches`).set(c.auth).send({ sportCode: 'BADMINTON', category: 'SINGLES', format: 'SINGLE_GAME', pointsPerGame: 11, players: [{ playerId: p.playerId }] }).expect(201)).body;
     expect(plain).toMatchObject({ competitionName: null, roundName: null, sessionName: null });
     const sid = (await ctx.http().post(`${S}/sessions`).set(c.auth).send({ name: 'Friday Rally', sportCode: 'BADMINTON' }).expect(201)).body.id;
-    const q = (await ctx.http().post(`${S}/sessions/${sid}/matches`).set(c.auth).send({ category: 'SINGLES', format: 'SINGLE_GAME', pointsPerGame: 11, players: [{ playerId: p.playerId }] }).expect(201)).body;
+    const q = (await ctx.http().post(`${S}/sessions/${sid}/matches`).set(c.auth).send({ category: 'SINGLES', format: 'SINGLE_GAME', pointsPerGame: 11, players: [{ userId: p.userId }] }).expect(201)).body;
     expect(q).toMatchObject({ sessionName: 'Friday Rally', competitionName: null });
     const got = await ctx.http().get(`${S}/matches/${q.id}`).set(c.auth).expect(200);
     expectContract(got, '/matches/{id}', 'get'); expect(got.body.sessionName).toBe('Friday Rally');

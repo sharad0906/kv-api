@@ -40,7 +40,7 @@ describe('seed:phase2 (P2-D)', () => {
     expect(session.skipped).toBe(false);
     const s = await prisma.play_sessions.findUniqueOrThrow({ where: { id: session.sessionId } });
     expect(s).toMatchObject({ visibility: 'PUBLIC', status: 'OPEN' });
-    expect(await prisma.session_members.count({ where: { session_id: s.id, status: 'ACCEPTED' } })).toBe(4);
+    expect(await prisma.session_members.count({ where: { session_id: s.id, status: 'ACCEPTED' } })).toBe(6); // Arjun, Rohit, Divya, Kiran + Meera and Anjali, who joined by accepting their match
     expect((await prisma.matches.findMany({ where: { session_id: s.id }, orderBy: { queue_pos: 'asc' } })).map((m) => [m.queue_pos, m.status])).toEqual([[1, 'SCHEDULED'], [2, 'SCHEDULED']]);
     expect(await prisma.follows.count({ where: { target_id: s.id, target_type: 'SESSION' } })).toBe(1);
     expect((await seedSessionDemo(app)).skipped).toBe(true);

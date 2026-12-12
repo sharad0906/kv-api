@@ -176,9 +176,9 @@ export async function seedSessionDemo(app: INestApplicationContext, log: (m: str
   const s = await sessions.create(me, { name: NAME, sportCode: SPORT, venue: 'Kadavanthra Indoor Stadium', startsAt: new Date(Date.now() + 86_400_000).toISOString(), visibility: 'PUBLIC' });
   for (const k of ['arjun', 'rohit', 'divya', 'kiran']) { await sessions.invite(me, s.id, { userId: people[k].id }); await sessions.respond(as(people[k].id), s.id, people[k].id, { accept: true }); }
   const q = { category: 'SINGLES', format: 'BEST_OF_3', pointsPerGame: 21, deuce: true, funCommentary: true, scoringMode: 'DETAILED', visibility: 'PUBLIC', myPlayerId: sneha.players[0].id };
-  const m1 = await sessions.queue(me, s.id, { ...q, players: [{ playerId: people.meera.players[0].id }], scorerMode: 'USER', scorerUserId: people.arjun.id, court: 'Court 1' });
+  const m1 = await sessions.queue(me, s.id, { ...q, players: [{ userId: people.meera.id }], scorerMode: 'USER', scorerUserId: people.arjun.id, court: 'Court 1' });
   await matches.accept(as(people.meera.id), m1.id, {});
-  const m2 = await sessions.queue(me, s.id, { ...q, players: [{ playerId: people.anjali.players[0].id }], court: 'Court 2' });
+  const m2 = await sessions.queue(me, s.id, { ...q, players: [{ userId: people.anjali.id }], court: 'Court 2' });
   await matches.accept(as(people.anjali.id), m2.id, {});
   await sessions.followSession(as(people.vishnu.id), s.id);
   log(`play session ${s.id}: 4 members, queue [${m1.id}, ${m2.id}], 1 follower (Vishnu 9400000105)`);
