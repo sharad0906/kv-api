@@ -56,5 +56,7 @@ export class CompetitionsController {
   @Delete('sessions/:id/follow') @HttpCode(204) async unfollowSession(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { await this.sessions.unfollow(u, 'SESSION', id); }
   @Post('competitions/:id/follow') @HttpCode(201) followComp(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.sessions.followCompetition(u, id); }
   @Delete('competitions/:id/follow') @HttpCode(204) async unfollowComp(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { await this.sessions.unfollow(u, 'TOURNAMENT', id); }
+  @Post('users/:id/follow') @HttpCode(201) followUser(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.sessions.followUser(u, id); }
+  @Delete('users/:id/follow') @HttpCode(204) async unfollowUser(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { await this.sessions.unfollow(u, 'USER', id); }
   @Get('follows') follows(@CurrentUser() u: AuthUser) { return this.sessions.follows(u); }
 }

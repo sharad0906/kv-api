@@ -72,9 +72,9 @@ describe('Play sessions, follows, scorer nomination and handover (P2 section 12)
 
   it('nominate then accept; handover mid-match continues the score, is audited, and locks out the old scorer', async () => {
     const [c, p2, s1, s2, s3] = [await mk('Cara'), await mk('Dev'), await mk('Sam'), await mk('Tia'), await mk('Uma')];
-    const sid = (await ctx.http().post(`${S}/sessions`).set(c.auth).send({ name: 'Handover night', sportCode: 'BADMINTON' }).expect(201)).body.id;
+    const sid = (await ctx.http().post(`${S}/sessions`).set(c.auth).send({ name: 'Handover night', sportCode: 'BADMINTON', visibility: 'PUBLIC' }).expect(201)).body.id;
     for (const u of [s1, s2]) await member(sid, c, u);
-    const m = (await queue(c, sid, { players: [{ playerId: p2.playerId }], scorerMode: 'USER', scorerUserId: s1.userId }).expect(201)).body;
+    const m = (await queue(c, sid, { players: [{ playerId: p2.playerId }], scorerMode: 'USER', scorerUserId: s1.userId, visibility: 'PUBLIC' }).expect(201)).body;
     await ctx.http().post(`${S}/matches/${m.id}/invites/accept`).set(p2.auth).send({}).expect(200);
     expectProblem(await ctx.http().post(`${S}/matches/${m.id}/handover`).set(s1.auth).send({ userId: s2.userId }), 409, 'CONFLICT'); // not live yet
     await ctx.http().post(`${S}/matches/${m.id}/start`).set(s1.auth).expect(200);

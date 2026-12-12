@@ -97,7 +97,7 @@ describe('Phase 2 friendly matches: setup, scoring, undo, commentary, confirm, r
 
   it('scorer pad: rallies, deuce, multi-undo, derived winner, edit, audit, commentary retraction', async () => {
     const [a, b, outsider, scorer] = [await mk(), await mk('FEMALE', 'Neha'), await mk(), await mk()];
-    const id = await ready(a, b, { scorerMode: 'USER', scorerUserId: scorer.userId, scorerAuth: scorer.auth });
+    const id = await ready(a, b, { scorerMode: 'USER', scorerUserId: scorer.userId, scorerAuth: scorer.auth, visibility: 'PUBLIC' });
     expectProblem(await rally(a, id, { pointWinnerSide: 1 }), 403, 'FORBIDDEN'); // a player cannot score when a scorer is assigned
     const first = await rally(scorer, id, { pointWinnerSide: 1 }).expect(201);
     expectContract(first, '/matches/{id}/rallies', 'post');

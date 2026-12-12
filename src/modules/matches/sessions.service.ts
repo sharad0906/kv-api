@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser } from '../../common/auth';
-import { Clock } from '../../common/clock';
+import { ageOn, Clock } from '../../common/clock';
 import { newId } from '../../common/ids';
 import { PrismaService } from '../../common/prisma.service';
 import { AppError } from '../../common/problem';
@@ -147,13 +147,24 @@ export class SessionsService {
     const f = await this.prisma.follows.upsert({ where: { user_id_target_type_target_id: { user_id: user.id, target_type: type, target_id: id } }, update: {}, create: { id: newId(), user_id: user.id, target_type: type, target_id: id } });
     return { id: f.id, targetType: type, targetId: id, name, createdAt: f.created_at.toISOString() };
   }
+  /** follow a player (their account): only adults with a self player; minors' follows and profiles stay private */
+  async followUser(user: AuthUser, id: string) {
+    const t = await this.prisma.users.findFirst({ where: { id, deleted_at: null, is_suspended: false }, include: { players: { where: { is_self: true, deleted_at: null } } } });
+    const self = t?.players[0];
+    if (!t || !self || ageOn(self.dob.toISOString().slice(0, 10), this.clock.now()) < 18) throw new AppError('NOT_FOUND', 'Player not found', 404);
+    if (t.id === user.id) throw new AppError('CONFLICT', 'You cannot follow yourself', 409);
+    const f = await this.prisma.follows.upsert({ where: { user_id_target_type_target_id: { user_id: user.id, target_type: 'USER', target_id: id } }, update: {}, create: { id: newId(), user_id: user.id, target_type: 'USER', target_id: id } });
+    return { id: f.id, targetType: 'USER', targetId: id, name: `${self.first_name} ${self.last_name.charAt(0)}.`, createdAt: f.created_at.toISOString() };
+  }
   followSession(u: AuthUser, id: string) { return this.follow(u, 'SESSION', id); }
   followCompetition(u: AuthUser, id: string) { return this.follow(u, 'TOURNAMENT', id); }
-  async unfollow(user: AuthUser, type: 'SESSION' | 'TOURNAMENT', id: string) { await this.prisma.follows.deleteMany({ where: { user_id: user.id, target_type: type, target_id: id } }); }
+  async unfollow(user: AuthUser, type: 'SESSION' | 'TOURNAMENT' | 'USER', id: string) { await this.prisma.follows.deleteMany({ where: { user_id: user.id, target_type: type, target_id: id } }); }
   async follows(user: AuthUser) {
     const fs = await this.prisma.follows.findMany({ where: { user_id: user.id }, orderBy: { created_at: 'desc' } });
     const ss = await this.prisma.play_sessions.findMany({ where: { id: { in: fs.filter((f) => f.target_type === 'SESSION').map((f) => f.target_id) } } });
     const cs = await this.prisma.competitions.findMany({ where: { id: { in: fs.filter((f) => f.target_type === 'TOURNAMENT').map((f) => f.target_id) } } });
-    return fs.map((f) => ({ id: f.id, targetType: f.target_type, targetId: f.target_id, name: (f.target_type === 'SESSION' ? ss : cs).find((x) => x.id === f.target_id)?.name ?? '', createdAt: f.created_at.toISOString() }));
+    const us = await this.prisma.players.findMany({ where: { owner_user_id: { in: fs.filter((f) => f.target_type === 'USER').map((f) => f.target_id) }, is_self: true } });
+    const nameOfF = (f: any) => f.target_type === 'USER' ? (() => { const p = us.find((x) => x.owner_user_id === f.target_id); return p ? `${p.first_name} ${p.last_name.charAt(0)}.` : ''; })() : (f.target_type === 'SESSION' ? ss : cs).find((x: any) => x.id === f.target_id)?.name ?? '';
+    return fs.map((f) => ({ id: f.id, targetType: f.target_type, targetId: f.target_id, name: nameOfF(f), createdAt: f.created_at.toISOString() }));
   }
 }

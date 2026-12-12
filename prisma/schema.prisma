@@ -1007,6 +1007,7 @@ model match_games {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model match_side_players {
+  public_ok       Boolean   @default(false)
   id              String    @id @db.Uuid
   match_id        String    @db.Uuid
   side_no         Int       @db.SmallInt
@@ -1041,6 +1042,7 @@ model match_sides {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model matches {
+  visibility                                                 String                @default("FOLLOWERS")
   id                                                         String                @id @db.Uuid
   kind                                                       String                @default("FRIENDLY")
   competition_id                                             String?               @db.Uuid

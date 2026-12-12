@@ -25,14 +25,14 @@ const createSchema = z.object({
   myPlayerId: z.string().uuid().optional(), players: z.array(slotInput).max(3),
   scorerMode: z.enum(['SELF', 'USER']).default('SELF'), scorerUserId: z.string().uuid().optional(),
   court: z.string().trim().max(40).optional(), scheduledAt: z.string().datetime().optional(),
-  scoringMode: z.enum(['QUICK', 'DETAILED']).optional(),
+  scoringMode: z.enum(['QUICK', 'DETAILED']).optional(), visibility: z.enum(['PUBLIC', 'FOLLOWERS', 'PRIVATE']).optional(),
 });
 const patchSchema = z.object({
   format: z.enum(['SINGLE_GAME', 'BEST_OF_3', 'BEST_OF_5']).optional(), pointsPerGame: z.union([z.literal(11), z.literal(15), z.literal(21)]).optional(),
   deuce: z.boolean().optional(), funCommentary: z.boolean().optional(), locale: z.enum(['en', 'hi']).optional(),
   scorerMode: z.enum(['SELF', 'USER']).optional(), scorerUserId: z.string().uuid().optional(),
   court: z.string().trim().max(40).nullable().optional(), scheduledAt: z.string().datetime().nullable().optional(),
-  scoringMode: z.enum(['QUICK', 'DETAILED']).optional(),
+  scoringMode: z.enum(['QUICK', 'DETAILED']).optional(), visibility: z.enum(['PUBLIC', 'FOLLOWERS', 'PRIVATE']).optional(),
 });
 const inviteSchema = z.object({
   sideNo: z.union([z.literal(1), z.literal(2)]), slotNo: z.union([z.literal(1), z.literal(2)]).optional(), playerId: z.string().uuid().optional(),
@@ -107,7 +107,7 @@ export class MatchesService {
     const id = newId();
     await this.prisma.$transaction(async (tx) => {
       await tx.matches.create({ data: {
-        id, kind: 'FRIENDLY', scoring_mode: b.scoringMode ?? (scorerUserId ? 'DETAILED' : 'QUICK'), sport_code: b.sportCode, category: b.category, status: 'SCHEDULED', created_by_user_id: user.id, scorer_user_id: scorerUserId, court: b.court ?? null,
+        id, kind: 'FRIENDLY', visibility: b.visibility ?? 'FOLLOWERS', scoring_mode: b.scoringMode ?? (scorerUserId ? 'DETAILED' : 'QUICK'), sport_code: b.sportCode, category: b.category, status: 'SCHEDULED', created_by_user_id: user.id, scorer_user_id: scorerUserId, court: b.court ?? null,
         scheduled_at: b.scheduledAt ? new Date(b.scheduledAt) : null, format: b.format, points_per_game: b.pointsPerGame, deuce_enabled: b.deuce, fun_commentary: b.funCommentary, locale: b.locale,
       } });
       await tx.match_sides.createMany({ data: [{ match_id: id, side_no: 1 }, { match_id: id, side_no: 2 }] });
@@ -150,21 +150,45 @@ export class MatchesService {
     return { ...buildPage(all.slice(off, off + page.limit + 1), page.limit, () => ({ o: off + page.limit })) };
   }
 
+  /** PUBLIC same-city live matches plus every live match the viewer may see (D-96) */
   async live(user: AuthUser, q: Record<string, any>, page: PageParams) {
     const off = page.cursor?.o ? Number(page.cursor.o) : 0;
+    const me = await this.prisma.users.findUniqueOrThrow({ where: { id: user.id } });
     const rows = await this.prisma.matches.findMany({
       where: { status: 'LIVE', ...(q.sportCode ? { sport_code: String(q.sportCode) } : {}) }, include: MATCH_INCLUDE,
-      orderBy: [{ started_at: 'desc' }, { id: 'desc' }], skip: off, take: page.limit + 1,
+      orderBy: [{ started_at: 'desc' }, { id: 'desc' }], take: 300,
     });
+    const cities = new Map((await this.prisma.users.findMany({ where: { id: { in: [...new Set(rows.map((r: any) => r.created_by_user_id))] as string[] } }, select: { id: true, city_id: true } })).map((u) => [u.id, u.city_id]));
+    const seen: any[] = [];
+    for (const m of rows) {
+      const sameCity = !!me.city_id && (cities.get(m.created_by_user_id) === me.city_id || m.match_side_players.some((x: any) => x.players?.city_id === me.city_id));
+      const ok = this.view.isAdmin(user.roles) || (sameCity && (await this.view.effectiveVisibility(m)) === 'PUBLIC') || (await this.view.canView(m, user.id));
+      if (ok) seen.push(m);
+    }
     const dtos = [];
-    for (const m of rows) dtos.push(await this.view.dto(m, user.id, user.roles));
+    for (const m of seen.slice(off, off + page.limit + 1)) dtos.push(await this.view.dto(m, user.id, user.roles));
     return buildPage(dtos, page.limit, () => ({ o: off + page.limit }));
+  }
+
+  /** a parent (owner of a minor player in the match) opts the match in to PUBLIC, or withdraws */
+  async publicConsent(user: AuthUser, id: string, raw: unknown) {
+    const { allow } = parse(z.object({ allow: z.boolean() }), raw);
+    const m = await this.view.load(id);
+    const mine = m.match_side_players.filter((x: any) => x.players?.owner_user_id === user.id && ageOn(dateStr(x.players.dob), this.clock.now()) < 18);
+    if (!mine.length) throw new AppError('NOT_FOUND', 'Match not found', 404);
+    await this.prisma.match_side_players.updateMany({ where: { id: { in: mine.map((x: any) => x.id) } }, data: { public_ok: allow } });
+    return this.view.dto(await this.view.load(id), user.id, user.roles);
   }
 
   async patch(user: AuthUser, id: string, raw: unknown) {
     const b = parse(patchSchema, raw);
     const m = await this.view.load(id);
     if (m.created_by_user_id !== user.id && !this.view.isAdmin(user.roles)) throw new AppError('FORBIDDEN', 'Only the organiser can change settings', 403);
+    if (b.visibility && ['SCHEDULED', 'LIVE'].includes(m.status) && Object.keys(b).every((k) => ['scoringMode', 'visibility'].includes(k))) {
+      if (b.scoringMode === 'QUICK' && m.scoring_mode === 'DETAILED') throw new AppError('CONFLICT', 'A match cannot switch back to quick scoring', 409);
+      await this.prisma.matches.update({ where: { id }, data: { visibility: b.visibility, ...(b.scoringMode ? { scoring_mode: b.scoringMode } : {}), updated_at: this.clock.now() } });
+      return this.view.dto(await this.view.load(id), user.id, user.roles);
+    }
     if (b.scoringMode) {
       if (b.scoringMode === 'QUICK' && m.scoring_mode === 'DETAILED') throw new AppError('CONFLICT', 'A match cannot switch back to quick scoring', 409);
       if (!['SCHEDULED', 'LIVE'].includes(m.status)) throw new AppError('CONFLICT', 'The match is over', 409);
@@ -183,6 +207,7 @@ export class MatchesService {
     if (b.locale) data.locale = b.locale; if (b.court !== undefined) data.court = b.court;
     if (b.scheduledAt !== undefined) data.scheduled_at = b.scheduledAt ? new Date(b.scheduledAt) : null;
     if (b.scoringMode) data.scoring_mode = b.scoringMode;
+    if (b.visibility) data.visibility = b.visibility;
     if (b.scorerMode === 'SELF') data.scorer_user_id = null;
     if (b.scorerMode === 'USER' || (!b.scorerMode && b.scorerUserId)) {
       if (!b.scorerUserId) throw new AppError('VALIDATION_FAILED', 'scorerUserId is required', 400, [{ field: 'scorerUserId', message: 'required' }]);

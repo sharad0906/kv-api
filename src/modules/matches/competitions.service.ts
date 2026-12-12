@@ -249,7 +249,7 @@ export class CompetitionsService {
       const round = async (n: number, name: string) => { if (!roundIds.has(n)) { const rid = newId(); await tx.fixtures_rounds.create({ data: { id: rid, competition_id: id, category: b.category, round_no: n, name } }); roundIds.set(n, rid); } return roundIds.get(n)!; };
       const mk = async (rid: string, position: number, extra: any = {}) => {
         const mid = newId();
-        await tx.matches.create({ data: { id: mid, kind: 'TOURNAMENT', competition_id: id, round_id: rid, position, sport_code: c.sport_code, category: b.category, created_by_user_id: c.organiser_user_id, format: cat.format, points_per_game: cat.points_per_game, deuce_enabled: cat.deuce, fun_commentary: c.fun_commentary, court: null, ...extra } });
+        await tx.matches.create({ data: { id: mid, kind: 'TOURNAMENT', visibility: 'PUBLIC', competition_id: id, round_id: rid, position, sport_code: c.sport_code, category: b.category, created_by_user_id: c.organiser_user_id, format: cat.format, points_per_game: cat.points_per_game, deuce_enabled: cat.deuce, fun_commentary: c.fun_commentary, court: null, ...extra } });
         await tx.match_sides.createMany({ data: [{ match_id: mid, side_no: 1 }, { match_id: mid, side_no: 2 }] });
         return mid;
       };

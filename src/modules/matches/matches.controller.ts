@@ -15,6 +15,7 @@ export class MatchesController {
   constructor(private readonly matches: MatchesService, private readonly rallies: RalliesService, private readonly settle: SettleService, private readonly stats: PlayerStatsService, private readonly scorer: ScorerService) {}
 
   @Get('matches') list(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.matches.list(u, q, parsePage(q)); }
+  @Put('matches/:id/public-consent') publicConsent(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.publicConsent(u, id, b); }
   @Post('matches') @HttpCode(201) create(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.matches.create(u, b); }
   /** declared before matches/:id */
   @Get('matches/live') live(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.matches.live(u, q, parsePage(q)); }

@@ -43,17 +43,35 @@ export class MatchViewService {
   }
   isAdmin(roles: string[]) { return roles.includes('PLATFORM_ADMIN'); }
   /** may this user see the match at all */
+  /** D-96: the visibility that actually applies (a PRIVATE session caps its matches; a minor caps PUBLIC at FOLLOWERS until every minor's parent opts in) */
+  async effectiveVisibility(m: MatchRow, session?: any | null): Promise<'PUBLIC' | 'FOLLOWERS' | 'PRIVATE'> {
+    let v = m.visibility as 'PUBLIC' | 'FOLLOWERS' | 'PRIVATE';
+    const s = session === undefined ? (m.session_id ? await this.prisma.play_sessions.findUnique({ where: { id: m.session_id } }) : null) : session;
+    if (s && s.visibility === 'PRIVATE') v = 'PRIVATE';
+    if (v === 'PUBLIC') {
+      const minors = m.match_side_players.filter((x: any) => x.players && ageOn(dateStr(x.players.dob), this.clock.now()) < 18);
+      if (minors.some((x: any) => !x.public_ok)) v = 'FOLLOWERS';
+    }
+    return v;
+  }
+  private isBase(m: MatchRow, uid: string, phone?: string | null) {
+    return m.created_by_user_id === uid || m.scorer_user_id === uid || m.pending_scorer_user_id === uid || this.isParticipant(m, uid)
+      || !!(phone && m.match_side_players.some((s: any) => s.invite_phone && s.invite_phone === phone));
+  }
   async canView(m: MatchRow, uid: string) {
-    if (m.status !== 'SCHEDULED') return true;
-    if (m.created_by_user_id === uid || m.scorer_user_id === uid || this.isParticipant(m, uid)) return true;
     const u = await this.prisma.users.findUnique({ where: { id: uid } });
-    if (u && m.match_side_players.some((s: any) => s.invite_phone && s.invite_phone === u.phone_e164)) return true;
-    if (!m.session_id) return false;
-    // queued matches are visible to the session's creator, members, followers (or anyone if PUBLIC)
-    const s = await this.prisma.play_sessions.findUnique({ where: { id: m.session_id } });
-    if (!s) return false;
-    return s.visibility === 'PUBLIC' || s.creator_id === uid || !!(await this.prisma.session_members.count({ where: { session_id: s.id, user_id: uid } }))
-      || !!(await this.prisma.follows.count({ where: { user_id: uid, target_type: 'SESSION', target_id: s.id } }));
+    if (this.isBase(m, uid, u?.phone_e164)) return true;
+    const s = m.session_id ? await this.prisma.play_sessions.findUnique({ where: { id: m.session_id } }) : null;
+    const inSession = !!s && (s.creator_id === uid || !!(await this.prisma.session_members.count({ where: { session_id: s.id, user_id: uid } })));
+    const sessionFollower = !!s && !!(await this.prisma.follows.count({ where: { user_id: uid, target_type: 'SESSION', target_id: s.id } }));
+    if (m.status === 'SCHEDULED') return !!s && (s.visibility === 'PUBLIC' || inSession || sessionFollower); // queued matches: session people only
+    if (inSession || (sessionFollower && m.visibility !== 'PRIVATE')) return true;
+    const eff = await this.effectiveVisibility(m, s);
+    if (eff === 'PUBLIC') return true;
+    if (eff === 'PRIVATE') return false;
+    const targets = [m.competition_id ? { target_type: 'TOURNAMENT', target_id: m.competition_id } : null,
+      ...m.match_side_players.filter((x: any) => x.players && ageOn(dateStr(x.players.dob), this.clock.now()) >= 18).map((x: any) => ({ target_type: 'USER', target_id: x.players.owner_user_id }))].filter(Boolean) as any[];
+    return targets.length > 0 && (await this.prisma.follows.count({ where: { user_id: uid, OR: targets } })) > 0;
   }
 
   /** BR-24: owners see their own; minors show initials unless LEADERBOARD_PUBLIC consent */
@@ -110,10 +128,11 @@ export class MatchViewService {
     const pu = m.pending_scorer_user_id ? await this.prisma.users.findUnique({ where: { id: m.pending_scorer_user_id } }) : null;
     const pendingScorer = pu ? { userId: pu.id, displayName: nameOf(pu) } : null;
     const live = ['SCHEDULED', 'LIVE'].includes(m.status);
+    const effectiveVisibility = await this.effectiveVisibility(m);
     const ready = m.match_side_players.length === (m.category === 'SINGLES' ? 2 : 4) && m.match_side_players.every((s: any) => s.status === 'ACCEPTED' && s.parent_approval !== 'PENDING' && s.parent_approval !== 'DECLINED');
     return {
       id: m.id, kind: m.kind, competitionId: m.competition_id, sessionId: m.session_id, queuePos: m.queue_pos, pendingScorer, sportCode: m.sport_code, category: m.category, status: m.status, format: m.format, pointsPerGame: m.points_per_game,
-      scoringMode: m.scoring_mode, deuce: m.deuce_enabled, funCommentary: m.fun_commentary, commentaryTone: effectiveTone(m.fun_commentary, this.anyMinor(m)), locale: m.locale, court: m.court,
+      scoringMode: m.scoring_mode, visibility: m.visibility, effectiveVisibility, deuce: m.deuce_enabled, funCommentary: m.fun_commentary, commentaryTone: effectiveTone(m.fun_commentary, this.anyMinor(m)), locale: m.locale, court: m.court,
       scheduledAt: m.scheduled_at?.toISOString() ?? null, startedAt: m.started_at?.toISOString() ?? null, endedAt: m.ended_at?.toISOString() ?? null,
       scorer: { mode: m.scorer_user_id ? 'USER' : 'SELF', userId: m.scorer_user_id, displayName: nameOf(scorerUser) },
       slots,
@@ -127,6 +146,7 @@ export class MatchViewService {
       ...(ratingDeltas ? { ratingDeltas } : {}),
       me: {
         playerIds: mine.map((s: any) => s.player_id), sideNo: mySides.length === 1 ? mySides[0] : null, isCreator: creator, isScorer: m.scorer_user_id === viewerId, canScore,
+        canOptInPublic: m.visibility === 'PUBLIC' && mine.some((x: any) => x.players && ageOn(dateStr(x.players.dob), this.clock.now()) < 18 && !x.public_ok),
         canStart: m.status === 'SCHEDULED' && this.canScore(m, viewerId) && ready,
         canSubmit: canScore || (m.status === 'SCHEDULED' && this.canScore(m, viewerId)), canConfirm, canNominateScorer: live && (this.canScore(m, viewerId) || creator), isPendingScorer: live && m.pending_scorer_user_id === viewerId,
         needsMyAction: canConfirm || pendingInvite || canResolve || (live && m.pending_scorer_user_id === viewerId),

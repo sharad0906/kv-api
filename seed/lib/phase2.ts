@@ -86,7 +86,7 @@ export async function seedPhase2(app: INestApplicationContext, log: (m: string) 
   const layoutOf = (m: any) => ({ 1: m.slots.filter((s: any) => s.sideNo === 1).map((s: any) => s.playerId), 2: m.slots.filter((s: any) => s.sideNo === 2).map((s: any) => s.playerId) });
   /** a plays side 1. until: how far to take the match */
   async function playMatch(a: Person, b: Person, games: Games, until: 'LIVE' | 'SUBMITTED' | 'DISPUTED' | 'CONFIRMED', opts: { scorerUserId?: string; fun?: boolean } = {}) {
-    const m = await matches.create(as(a.userId), { sportCode: SPORT, category: 'SINGLES', format: 'BEST_OF_3', pointsPerGame: 21, deuce: true, funCommentary: opts.fun ?? true, scoringMode: 'DETAILED', myPlayerId: a.playerId, players: [{ playerId: b.playerId }], scorerMode: opts.scorerUserId ? 'USER' : 'SELF', scorerUserId: opts.scorerUserId, court: `Court ${1 + Math.floor(rand() * 4)}` });
+    const m = await matches.create(as(a.userId), { sportCode: SPORT, category: 'SINGLES', format: 'BEST_OF_3', pointsPerGame: 21, deuce: true, funCommentary: opts.fun ?? true, scoringMode: 'DETAILED', visibility: 'PUBLIC', myPlayerId: a.playerId, players: [{ playerId: b.playerId }], scorerMode: opts.scorerUserId ? 'USER' : 'SELF', scorerUserId: opts.scorerUserId, court: `Court ${1 + Math.floor(rand() * 4)}` });
     await matches.accept(as(b.userId), m.id, {});
     const who = as(opts.scorerUserId ?? a.userId);
     await matches.start(who, m.id);
@@ -175,7 +175,7 @@ export async function seedSessionDemo(app: INestApplicationContext, log: (m: str
   const me = as(sneha.id);
   const s = await sessions.create(me, { name: NAME, sportCode: SPORT, venue: 'Kadavanthra Indoor Stadium', startsAt: new Date(Date.now() + 86_400_000).toISOString(), visibility: 'PUBLIC' });
   for (const k of ['arjun', 'rohit', 'divya', 'kiran']) { await sessions.invite(me, s.id, { userId: people[k].id }); await sessions.respond(as(people[k].id), s.id, people[k].id, { accept: true }); }
-  const q = { category: 'SINGLES', format: 'BEST_OF_3', pointsPerGame: 21, deuce: true, funCommentary: true, scoringMode: 'DETAILED', myPlayerId: sneha.players[0].id };
+  const q = { category: 'SINGLES', format: 'BEST_OF_3', pointsPerGame: 21, deuce: true, funCommentary: true, scoringMode: 'DETAILED', visibility: 'PUBLIC', myPlayerId: sneha.players[0].id };
   const m1 = await sessions.queue(me, s.id, { ...q, players: [{ playerId: people.meera.players[0].id }], scorerMode: 'USER', scorerUserId: people.arjun.id, court: 'Court 1' });
   await matches.accept(as(people.meera.id), m1.id, {});
   const m2 = await sessions.queue(me, s.id, { ...q, players: [{ playerId: people.anjali.players[0].id }], court: 'Court 2' });
@@ -216,7 +216,7 @@ export async function seedPersonaDemo(app: INestApplicationContext, log: (m: str
   if (opp.some((o) => !o?.players[0])) throw new Error('Run seed:phase2 first');
   const results: [number, number][][] = [[[21, 15], [21, 17]], [[18, 21], [21, 19], [21, 16]], [[21, 12], [21, 14]]];
   for (const [i, o] of opp.entries()) {
-    const m = await matches.create(as(userId), { sportCode: SPORT, category: 'SINGLES', format: 'BEST_OF_3', pointsPerGame: 21, deuce: true, funCommentary: true, scoringMode: 'DETAILED', myPlayerId: playerId, players: [{ playerId: o!.players[0].id }] });
+    const m = await matches.create(as(userId), { sportCode: SPORT, category: 'SINGLES', format: 'BEST_OF_3', pointsPerGame: 21, deuce: true, funCommentary: true, scoringMode: 'DETAILED', visibility: 'PUBLIC', myPlayerId: playerId, players: [{ playerId: o!.players[0].id }] });
     await matches.accept(as(o!.id), m.id, {});
     await matches.start(as(userId), m.id);
     for (const [a, b] of results[i]) for (const w of alt(a, b)) await rallies.add(as(userId), m.id, { pointWinnerSide: w });
