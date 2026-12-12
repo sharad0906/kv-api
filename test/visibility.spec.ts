@@ -84,10 +84,27 @@ describe('Match context names (CC-26, D-98)', () => {
     expect(plain).toMatchObject({ competitionName: null, roundName: null, sessionName: null });
     const sid = (await ctx.http().post(`${S}/sessions`).set(c.auth).send({ name: 'Friday Rally', sportCode: 'BADMINTON' }).expect(201)).body.id;
     const q = (await ctx.http().post(`${S}/sessions/${sid}/matches`).set(c.auth).send({ category: 'SINGLES', format: 'SINGLE_GAME', pointsPerGame: 11, players: [{ userId: p.userId }] }).expect(201)).body;
-    expect(q).toMatchObject({ sessionName: 'Friday Rally', competitionName: null });
+    expect(q).toMatchObject({ sessionName: 'Friday Rally', competitionName: null, venueName: null, cityName: null }); // CC-29: no venue or city set yet
+    await ctx.http().patch(`${S}/sessions/${sid}`).set(c.auth).send({ venue: 'Kadavanthra Indoor' }).expect(200);
+    const withVenue = (await ctx.http().get(`${S}/matches/${q.id}`).set(c.auth).expect(200)).body;
+    expect(withVenue.venueName).toBe('Kadavanthra Indoor'); expect(withVenue.format).toBe('SINGLE_GAME'); expect(withVenue).toHaveProperty('scheduledAt'); expect(withVenue).toHaveProperty('startedAt');
     const got = await ctx.http().get(`${S}/matches/${q.id}`).set(c.auth).expect(200);
     expectContract(got, '/matches/{id}', 'get'); expect(got.body.sessionName).toBe('Friday Rally');
     const list = await ctx.http().get(`${S}/matches`).set(c.auth).expect(200);
     expect(list.body.items.find((x: any) => x.id === q.id).sessionName).toBe('Friday Rally');
+  });
+  it('cityName comes from the organiser city; /matches/live cards carry the venue, city, format and start fields (CC-29)', async () => {
+    const [c, p] = [await mk('Ma'), await mk('Mb')];
+    const city = (await ctx.http().get(`${S}/cities`).set(c.auth).expect(200)).body[0];
+    await ctx.http().patch(`${S}/me`).set(c.auth).send({ cityId: city.id }).expect(200);
+    const sid = (await ctx.http().post(`${S}/sessions`).set(c.auth).send({ name: 'Live card', sportCode: 'BADMINTON', venue: 'Court 4', visibility: 'PUBLIC' }).expect(201)).body.id;
+    const m = (await ctx.http().post(`${S}/sessions/${sid}/matches`).set(c.auth).send({ category: 'SINGLES', format: 'SINGLE_GAME', pointsPerGame: 11, visibility: 'PUBLIC', players: [{ userId: p.userId }] }).expect(201)).body;
+    await ctx.http().post(`${S}/matches/${m.id}/invites/accept`).set(p.auth).send({}).expect(200);
+    await ctx.http().post(`${S}/matches/${m.id}/start`).set(c.auth).expect(200);
+    const live = await ctx.http().get(`${S}/matches/live?limit=50`).set(c.auth).expect(200);
+    expectContract(live, '/matches/live', 'get');
+    const card = live.body.items.find((x: any) => x.id === m.id);
+    expect(card).toMatchObject({ venueName: 'Court 4', cityName: city.name, sessionName: 'Live card', competitionName: null, roundName: null, format: 'SINGLE_GAME', pointsPerGame: 11 });
+    expect(card.startedAt).toBeTruthy();
   });
 });

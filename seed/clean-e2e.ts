@@ -9,7 +9,7 @@ import { SettleService } from '../src/modules/matches/settle.service';
  * Removes end-to-end journey data from the dev DB: matches, sessions, tournaments and follows that belong to the journey
  * test users, i.e. accounts with a 97xxxxxxxx phone (the FE fresh() users). Nothing else is touched: demo logins, seed data and
  * anything made by hand (e.g. sessions on 9000000001) survive. Then it replays ratings and clears leaderboard snapshots.
- * `--dry` lists exactly what would be deleted and changes nothing.
+ * `--session="Name"` adds one exact-named session (and its matches). `--dry` lists exactly what would be deleted and changes nothing.
  */
 async function main() {
   const dry = process.argv.includes('--dry');
@@ -17,7 +17,8 @@ async function main() {
   const prisma = app.get(PrismaService);
   try {
     const T = new Set((await prisma.users.findMany({ where: { phone_e164: { startsWith: '+9197' } }, select: { id: true } })).map((u) => u.id));
-    const sessionRows = (await prisma.play_sessions.findMany()).filter((s) => T.has(s.creator_id));
+    const only = process.argv.find((a) => a.startsWith('--session='))?.slice('--session='.length); // also delete this one named session (exact name) and its matches
+    const sessionRows = (await prisma.play_sessions.findMany()).filter((s) => T.has(s.creator_id) || (only !== undefined && s.name === only));
     const compRows = (await prisma.competitions.findMany()).filter((c) => T.has(c.organiser_user_id));
     const sessions = sessionRows.map((s) => s.id); const comps = compRows.map((c) => c.id);
     const SS = new Set(sessions); const CC = new Set(comps);
