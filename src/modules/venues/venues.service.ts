@@ -133,6 +133,11 @@ export class VenuesService {
     return Promise.all(rows.map((v) => this.dto(v)));
   }
 
+  async listForAcademy(academyId: string) {
+    const rows = await this.prisma.venues.findMany({ where: { academy_id: academyId }, include: { venue_sports: true }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
+    return Promise.all(rows.map((v) => this.dto(v)));
+  }
+
   private async dto(v: any) {
     return {
       id: v.id, name: v.name, address: v.address, ...(v.area ? { area: v.area } : {}), cityId: v.city_id,

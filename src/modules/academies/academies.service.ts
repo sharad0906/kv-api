@@ -11,6 +11,10 @@ import { addMonths, istToUtc } from '../../domain/time';
 import { AppConfig } from '../../common/app-config.service';
 import { computePayout } from '../../domain/payouts';
 import { cityDto } from '../me/presenters';
+import { buildPage, PageParams } from '../../common/pagination';
+import { BatchesService } from '../batches/batches.service';
+import { PlayersService } from '../players/players.service';
+import { VenuesService } from '../venues/venues.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 const createSchema = z.object({ name: z.string().trim().min(2).max(80), cityId: z.string().uuid(), logoKey: z.string().max(300).optional(), payoutToAcademy: z.boolean().optional() });
@@ -25,6 +29,7 @@ export class AcademiesService {
   constructor(
     private readonly prisma: PrismaService, private readonly clock: Clock, private readonly config: AppConfig,
     private readonly notifications: NotificationsService, @Inject(STORAGE) private readonly storage: Storage,
+    private readonly venues: VenuesService, private readonly batches: BatchesService, private readonly players: PlayersService,
   ) {}
 
   private async adminOf(user: AuthUser, id: string) {
@@ -136,6 +141,36 @@ export class AcademiesService {
     if (!coach) throw new AppError('NOT_FOUND', 'Coach is not in this academy', 404);
     if (coach.user_id !== user.id) await this.writable(user, academyId);
     await this.prisma.coaches.update({ where: { id: coachId }, data: { academy_id: null } });
+  }
+
+  // ---------- owner console lists (CC-10, owner only) ----------
+  async listVenues(user: AuthUser, id: string) { await this.writable(user, id); return this.venues.listForAcademy(id); }
+
+  async listBatches(user: AuthUser, id: string, page: PageParams) { await this.writable(user, id); return this.batches.listForAcademy(id, page); }
+
+  async listStudents(user: AuthUser, id: string, page: PageParams) {
+    await this.writable(user, id);
+    const c = page.cursor;
+    const rows = await this.prisma.enrolments.findMany({
+      where: { status: { in: ['ACTIVE', 'RENEWAL_DUE', 'LAPSED'] }, batches: { coaches: { academy_id: id } }, ...(c ? { id: { gt: c.id } } : {}) },
+      include: { players: { include: { cities: true, player_sports: true } }, batches: { include: { coaches: { select: { id: true, display_name: true } } } } },
+      orderBy: { id: 'asc' }, take: page.limit + 1,
+    });
+    const p = buildPage(rows, page.limit, (r) => ({ id: r.id }));
+    const dtos = new Map((await this.players.dtos(p.items.map((r) => r.players))).map((d: any) => [d.id, PlayersService.coachView(d)]));
+    return {
+      items: p.items.map((r) => ({
+        enrolmentId: r.id, player: dtos.get(r.player_id), sportCode: r.batches.sport_code, batchId: r.batch_id, batchTitle: r.batches.title,
+        coachId: r.batches.coaches.id, coachName: r.batches.coaches.display_name, enrolmentStatus: r.status, parentChatAvailable: !r.players.is_self,
+      })),
+      nextCursor: p.nextCursor,
+    };
+  }
+
+  async listPendingInvites(user: AuthUser, id: string) {
+    await this.writable(user, id);
+    const rows = await this.prisma.academy_invites.findMany({ where: { academy_id: id, status: 'PENDING' }, orderBy: [{ created_at: 'desc' }, { id: 'desc' }] });
+    return rows.map((r) => ({ id: r.id, status: r.status, phone: r.phone_e164, createdAt: r.created_at.toISOString() }));
   }
 
   // ---------- earnings ----------

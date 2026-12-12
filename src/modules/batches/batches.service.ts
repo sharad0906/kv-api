@@ -1,3 +1,4 @@
+import { buildPage, PageParams } from '../../common/pagination';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { Hooks } from '../../common/hooks';
@@ -217,6 +218,17 @@ export class BatchesService {
     const coach = await this.coach.coachOf(user.id);
     const rows = await this.prisma.batches.findMany({ where: { coach_id: coach.id, ...(st ? { status: st } : {}) }, orderBy: { created_at: 'desc' }, select: { id: true } });
     return Promise.all(rows.map((r) => this.dto(r.id)));
+  }
+
+  /** Batches run by the academy's member coaches, newest first (keyset on created_at,id). */
+  async listForAcademy(academyId: string, page: PageParams) {
+    const c = page.cursor;
+    const rows = await this.prisma.batches.findMany({
+      where: { coaches: { academy_id: academyId }, ...(c ? { OR: [{ created_at: { lt: new Date(c.d) } }, { created_at: new Date(c.d), id: { lt: c.id } }] } : {}) },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: page.limit + 1, select: { id: true, created_at: true },
+    });
+    const p = buildPage(rows, page.limit, (r) => ({ d: r.created_at.toISOString(), id: r.id }));
+    return { items: await Promise.all(p.items.map((r) => this.dto(r.id))), nextCursor: p.nextCursor };
   }
 
   /** Upcoming sessions (S17 trial booking). Default window: today .. +8 weeks. */

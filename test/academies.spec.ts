@@ -114,4 +114,34 @@ describe('academy (US-ACAD-01): setup, invites by phone, shared venues, academy 
       expect(list.body.items.find((x: any) => x.id === p.id).payeeName).toBe('Smash Academy');
     } finally { ctx.clock.unfreeze(); }
   });
+  it('owner console lists (CC-10): venues, batches, students, pending invites; owner only; batches paged', async () => {
+    const { admin, academy: a } = await academy();
+    const coach = await makeVenueCoach(ctx);
+    await verifyCoach(ctx, coach.coachId);
+    await ctx.prisma.coaches.update({ where: { id: coach.coachId }, data: { academy_id: a.id, police_verified: true } });
+    const v = (await ctx.http().post('/v1/venues').set(admin.auth).send({ name: 'Academy Hall', address: '1 Court Rd', cityId: a.city.id, lat: 9.97, lng: 76.28, sports: [{ sportCode: 'VOLLEYBALL', venueType: 'INDOOR' }], academyId: a.id }).expect(201)).body;
+    const b1 = (await ctx.http().post('/v1/batches').set(coach.auth).send(batchBody(v.id, { minAge: 8, maxAge: 40 })).expect(201)).body;
+    await ctx.http().post('/v1/batches').set(coach.auth).send(batchBody(v.id, { title: 'Second', minAge: 8, maxAge: 40 })).expect(201);
+    const s = await login(ctx);
+    const me = await ctx.http().post('/v1/me/roles').set(s.auth).send({ role: 'STUDENT', selfPlayer: { firstName: 'Sneha', lastName: 'Menon', dob: '1995-04-04', gender: 'FEMALE' } }).expect(201);
+    await ctx.http().post('/v1/enrolments').set(s.auth).set('Idempotency-Key', key()).send({ batchId: b1.id, playerId: me.body.players[0].id, plan: 'MONTHLY' }).expect(201);
+    await ctx.prisma.enrolments.updateMany({ where: { batch_id: b1.id }, data: { status: 'ACTIVE' } });
+    await ctx.http().post(`/v1/academies/${a.id}/invites`).set(admin.auth).send({ phone: '9811122233' }).expect(201);
+
+    const vs = await ctx.http().get(`/v1/academies/${a.id}/venues`).set(admin.auth).expect(200);
+    expect(vs.body.map((x: any) => x.id)).toEqual([v.id]);
+    const bs = await ctx.http().get(`/v1/academies/${a.id}/batches?limit=1`).set(admin.auth).expect(200);
+    expect(bs.body.items).toHaveLength(1); expect(bs.body.nextCursor).toEqual(expect.any(String));
+    const bs2 = await ctx.http().get(`/v1/academies/${a.id}/batches?limit=1&cursor=${bs.body.nextCursor}`).set(admin.auth).expect(200);
+    expect(bs2.body.items[0].id).not.toBe(bs.body.items[0].id); expect(bs2.body.nextCursor).toBeNull();
+    const st = await ctx.http().get(`/v1/academies/${a.id}/students`).set(admin.auth).expect(200);
+    expect(st.body.items).toEqual([expect.objectContaining({ batchId: b1.id, coachId: coach.coachId, enrolmentStatus: 'ACTIVE', sportCode: 'VOLLEYBALL' })]);
+    expect(st.body.items[0].player.id).toBe(me.body.players[0].id);
+    const iv = await ctx.http().get(`/v1/academies/${a.id}/invites`).set(admin.auth).expect(200);
+    expect(iv.body).toEqual([expect.objectContaining({ status: 'PENDING', phone: '+919811122233' })]);
+    for (const path of ['venues', 'batches', 'students', 'invites']) {
+      expectProblem(await ctx.http().get(`/v1/academies/${a.id}/${path}`).set(coach.auth), 403, 'FORBIDDEN');
+      expectProblem(await ctx.http().get(`/v1/academies/${a.id}/${path}`).set((await login(ctx)).auth), 404, 'NOT_FOUND');
+    }
+  });
 });
