@@ -112,7 +112,7 @@ describe('Play sessions, follows, scorer nomination and handover (P2 section 12)
 
   it('follow a tournament', async () => {
     const org = await mk('Org'); const f = await mk('Fan');
-    org.auth; await ctx.prisma.users.update({ where: { id: org.userId }, data: { kyc_status: 'PASSED' } });
+    await ctx.prisma.users.update({ where: { id: org.userId }, data: { kyc_status: 'PASSED' } });
     const c = await ctx.http().post(`${S}/competitions`).set(org.auth).send({ name: 'Follow Cup', sportCode: 'BADMINTON', categories: [{ category: 'SINGLES' }] }).expect(201);
     await ctx.http().post(`${S}/competitions/${c.body.id}/follow`).set(f.auth).expect(404); // draft
     await ctx.http().patch(`${S}/competitions/${c.body.id}`).set(org.auth).send({ status: 'ENTRIES_OPEN' }).expect(200);
