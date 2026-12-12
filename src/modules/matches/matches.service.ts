@@ -164,6 +164,7 @@ export class MatchesService {
     const m = await this.view.load(id);
     if (m.created_by_user_id !== user.id && !this.view.isAdmin(user.roles)) throw new AppError('FORBIDDEN', 'Only the organiser can change settings', 403);
     if (m.status !== 'SCHEDULED') throw new AppError('CONFLICT', 'Settings can only change before the match starts', 409);
+    if (m.kind === 'TOURNAMENT' && (b.format || b.pointsPerGame || b.deuce !== undefined)) throw new AppError('CONFLICT', 'Tournament rules are set by the category', 409);
     const data: any = {};
     if (b.format) data.format = b.format; if (b.pointsPerGame) data.points_per_game = b.pointsPerGame;
     if (b.deuce !== undefined) data.deuce_enabled = b.deuce; if (b.funCommentary !== undefined) data.fun_commentary = b.funCommentary;

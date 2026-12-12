@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ScoresModule } from '../scores/scores.module';
+import { CompetitionsController } from './competitions.controller';
+import { CompetitionsService } from './competitions.service';
+import { SelectorService } from './selector.service';
 import { MatchViewService } from './match-view.service';
 import { MatchesController } from './matches.controller';
 import { MatchesService } from './matches.service';
@@ -8,7 +11,7 @@ import { RalliesService } from './rallies.service';
 import { SettleService } from './settle.service';
 
 @Module({
-  imports: [ScoresModule], controllers: [MatchesController],
-  providers: [MatchViewService, MatchesService, RalliesService, SettleService, PlayerStatsService], exports: [MatchViewService, SettleService],
+  imports: [ScoresModule], controllers: [MatchesController, CompetitionsController],
+  providers: [CompetitionsService, SelectorService, MatchViewService, MatchesService, RalliesService, SettleService, PlayerStatsService], exports: [MatchViewService, SettleService],
 })
 export class MatchesModule {}

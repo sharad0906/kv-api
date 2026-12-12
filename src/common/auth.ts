@@ -4,7 +4,7 @@ import { AppError } from './problem';
 import { PrismaService } from './prisma.service';
 import { TokenService } from '../modules/auth/token.service';
 
-export type Role = 'STUDENT' | 'PARENT' | 'COACH' | 'ACADEMY_ADMIN' | 'PLATFORM_ADMIN';
+export type Role = 'STUDENT' | 'PARENT' | 'COACH' | 'ACADEMY_ADMIN' | 'PLATFORM_ADMIN' | 'SELECTOR';
 export interface AuthUser { id: string; roles: Role[]; sid: string; activeRole?: Role }
 
 export const IS_PUBLIC = 'isPublic';
@@ -16,7 +16,7 @@ export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
 export const CurrentUser = createParamDecorator((_d: unknown, ctx: ExecutionContext): AuthUser =>
   ctx.switchToHttp().getRequest().user);
 
-const ALL_ROLES: Role[] = ['STUDENT', 'PARENT', 'COACH', 'ACADEMY_ADMIN', 'PLATFORM_ADMIN'];
+const ALL_ROLES: Role[] = ['STUDENT', 'PARENT', 'COACH', 'ACADEMY_ADMIN', 'PLATFORM_ADMIN', 'SELECTOR'];
 
 /** Global guard: verifies the bearer JWT, loads roles from DB, honours X-Active-Role. */
 @Injectable()

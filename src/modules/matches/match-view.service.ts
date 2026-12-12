@@ -109,7 +109,7 @@ export class MatchViewService {
       games: m.match_games.map((g: any) => ({ gameNo: g.game_no, side1: g.side1_points, side2: g.side2_points, winnerSide: g.winner_side })),
       gamesWon: { side1: sides(1)?.games_won ?? 0, side2: sides(2)?.games_won ?? 0 },
       winnerSide: m.winner_side, resultReason: m.result_reason, resultNote: m.result_note, rated: m.rated,
-      ready: m.match_side_players.every((s: any) => s.status === 'ACCEPTED' && s.parent_approval !== 'PENDING' && s.parent_approval !== 'DECLINED'),
+      ready: m.match_side_players.length === (m.category === 'SINGLES' ? 2 : 4) && m.match_side_players.every((s: any) => s.status === 'ACCEPTED' && s.parent_approval !== 'PENDING' && s.parent_approval !== 'DECLINED'),
       playerOfMatch: pom?.players ? { playerId: pom.player_id, displayName: this.label(pom.players, viewerId, pub).displayName } : null,
       deadlineAt: m.status === 'SUBMITTED' && m.submitted_at ? new Date(m.submitted_at.getTime() + DEADLINE_MS).toISOString() : null,
       disputeReason: m.dispute_reason,

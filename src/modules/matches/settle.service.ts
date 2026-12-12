@@ -9,6 +9,7 @@ import { parse } from '../../common/validation';
 import { deriveStats, replay, Side } from '../../domain/match-rules';
 import { rateMatch, START_RATING } from '../../domain/match-rating';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CompetitionsService } from './competitions.service';
 import { DEADLINE_MS, MatchViewService } from './match-view.service';
 
 const submitSchema = z.object({
@@ -21,7 +22,7 @@ const resolveSchema = z.object({ action: z.enum(['CONFIRM', 'VOID']), note: z.st
 /** Submit, confirm, dispute and settlement (stats, Player rating, career). Every transition locks the match row. */
 @Injectable()
 export class SettleService {
-  constructor(private readonly prisma: PrismaService, private readonly clock: Clock, private readonly view: MatchViewService, private readonly notifications: NotificationsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly clock: Clock, private readonly view: MatchViewService, private readonly notifications: NotificationsService, private readonly competitions: CompetitionsService) {}
 
   private async lock(tx: any, id: string) { await tx.$queryRaw`SELECT id FROM matches WHERE id = ${id}::uuid FOR UPDATE`; }
   private notify(userId: string, event: string, title: string, body: string, matchId: string, key: string) {
@@ -152,6 +153,7 @@ export class SettleService {
     const now = this.clock.now();
     const rated = rate && m.result_reason !== 'WALKOVER';
     await tx.matches.update({ where: { id: m.id }, data: { status: 'CONFIRMED', confirmed_at: now, rated, updated_at: now } });
+    await this.competitions.onMatchConfirmed(tx, m);
     if (!rated) return;
     const stats = await tx.player_match_stats.findMany({ where: { match_id: m.id } });
     const games = await tx.match_games.findMany({ where: { match_id: m.id, winner_side: { not: null } } });

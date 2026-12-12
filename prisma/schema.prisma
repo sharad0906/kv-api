@@ -220,6 +220,7 @@ model cities {
   lng                  Decimal                @db.Decimal(9, 6)
   is_active            Boolean                @default(true)
   academies            academies[]
+  competitions         competitions[]
   players              players[]
   sport_city_overrides sport_city_overrides[]
   sport_requests       sport_requests[]
@@ -557,23 +558,24 @@ model player_sports {
 }
 
 model players {
-  id                                                       String                 @id @db.Uuid
-  owner_user_id                                            String                 @db.Uuid
+  id                                                       String                      @id @db.Uuid
+  owner_user_id                                            String                      @db.Uuid
   is_self                                                  Boolean
   first_name                                               String
   last_name                                                String
-  dob                                                      DateTime               @db.Date
+  dob                                                      DateTime                    @db.Date
   gender                                                   gender_type
-  city_id                                                  String?                @db.Uuid
+  city_id                                                  String?                     @db.Uuid
   avatar_key                                               String?
   height_cm                                                Int?
   weight_kg                                                Int?
-  deleted_at                                               DateTime?              @db.Timestamptz(6)
-  created_at                                               DateTime               @default(now()) @db.Timestamptz(6)
-  updated_at                                               DateTime               @default(now()) @db.Timestamptz(6)
+  deleted_at                                               DateTime?                   @db.Timestamptz(6)
+  created_at                                               DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at                                               DateTime                    @default(now()) @db.Timestamptz(6)
   assessments                                              assessments[]
   attendance                                               attendance[]
   bookings                                                 bookings[]
+  competition_entry_players                                competition_entry_players[]
   consents                                                 consents[]
   enrolments                                               enrolments[]
   match_confirmations                                      match_confirmations[]
@@ -584,13 +586,14 @@ model players {
   player_match_stats                                       player_match_stats[]
   player_ratings                                           player_ratings[]
   player_sports                                            player_sports[]
-  cities                                                   cities?                @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users                                                    users                  @relation(fields: [owner_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  rally_events_rally_events_last_hitter_player_idToplayers rally_events[]         @relation("rally_events_last_hitter_player_idToplayers")
-  rally_events_rally_events_server_player_idToplayers      rally_events[]         @relation("rally_events_server_player_idToplayers")
+  cities                                                   cities?                     @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                                                    users                       @relation(fields: [owner_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rally_events_rally_events_last_hitter_player_idToplayers rally_events[]              @relation("rally_events_last_hitter_player_idToplayers")
+  rally_events_rally_events_server_player_idToplayers      rally_events[]              @relation("rally_events_server_player_idToplayers")
   rating_history                                           rating_history[]
   reviews                                                  reviews[]
   session_participants                                     session_participants[]
+  shortlist_players                                        shortlist_players[]
 }
 
 model refresh_tokens {
@@ -771,6 +774,7 @@ model sports {
   chat_threads          chat_threads[]
   coach_scores          coach_scores[]
   coach_sports          coach_sports[]
+  competitions          competitions[]
   credentials           credentials[]
   leaderboard_snapshots leaderboard_snapshots[]
   matches               matches[]
@@ -819,58 +823,63 @@ model user_sports {
 }
 
 model users {
-  id                                                  String                @id @db.Uuid
-  phone_e164                                          String                @unique @db.VarChar(16)
-  name                                                String?
-  email                                               String?               @db.Citext
-  avatar_key                                          String?
-  language                                            String                @default("en") @db.VarChar(5)
-  city_id                                             String?               @db.Uuid
-  last_active_role                                    role_type?
-  kyc_status                                          kyc_status            @default(NOT_STARTED)
-  kyc_ref                                             String?
-  whatsapp_opt_in                                     Boolean               @default(false)
-  is_suspended                                        Boolean               @default(false)
-  deleted_at                                          DateTime?             @db.Timestamptz(6)
-  created_at                                          DateTime              @default(now()) @db.Timestamptz(6)
-  updated_at                                          DateTime              @default(now()) @db.Timestamptz(6)
-  lat                                                 Decimal?              @db.Decimal(5, 2)
-  lng                                                 Decimal?              @db.Decimal(5, 2)
-  academies                                           academies[]
-  academy_invites_sent                                academy_invites[]
-  attendance                                          attendance[]
-  bookings                                            bookings[]
-  chat_messages                                       chat_messages[]
-  chat_threads_chat_threads_blocked_by_user_idTousers chat_threads[]        @relation("chat_threads_blocked_by_user_idTousers")
-  chat_threads_chat_threads_member_user_idTousers     chat_threads[]        @relation("chat_threads_member_user_idTousers")
-  chat_threads_chat_threads_started_by_user_idTousers chat_threads[]        @relation("chat_threads_started_by_user_idTousers")
-  coaches                                             coaches?
-  consents                                            consents[]
-  devices                                             devices[]
-  enrolments                                          enrolments[]
-  favourites                                          favourites[]
-  match_confirmations                                 match_confirmations[]
-  match_side_players                                  match_side_players[]
-  matches_matches_created_by_user_idTousers           matches[]             @relation("matches_created_by_user_idTousers")
-  matches_matches_disputed_by_user_idTousers          matches[]             @relation("matches_disputed_by_user_idTousers")
-  matches_matches_resolved_by_user_idTousers          matches[]             @relation("matches_resolved_by_user_idTousers")
-  matches_matches_scorer_user_idTousers               matches[]             @relation("matches_scorer_user_idTousers")
-  matches_matches_submitted_by_user_idTousers         matches[]             @relation("matches_submitted_by_user_idTousers")
-  notification_prefs                                  notification_prefs[]
-  notifications                                       notifications[]
-  payments                                            payments[]
-  players                                             players[]
-  rally_audit_log                                     rally_audit_log[]
-  rally_events                                        rally_events[]
-  refresh_tokens                                      refresh_tokens[]
-  refunds                                             refunds[]
-  reports                                             reports[]
-  reviews                                             reviews[]
-  sport_requests                                      sport_requests[]
-  uploads                                             uploads[]
-  user_roles                                          user_roles[]
-  user_sports                                         user_sports[]
-  cities                                              cities?               @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id                                                     String                @id @db.Uuid
+  phone_e164                                             String                @unique @db.VarChar(16)
+  name                                                   String?
+  email                                                  String?               @db.Citext
+  avatar_key                                             String?
+  language                                               String                @default("en") @db.VarChar(5)
+  city_id                                                String?               @db.Uuid
+  last_active_role                                       role_type?
+  kyc_status                                             kyc_status            @default(NOT_STARTED)
+  kyc_ref                                                String?
+  whatsapp_opt_in                                        Boolean               @default(false)
+  is_suspended                                           Boolean               @default(false)
+  deleted_at                                             DateTime?             @db.Timestamptz(6)
+  created_at                                             DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at                                             DateTime              @default(now()) @db.Timestamptz(6)
+  lat                                                    Decimal?              @db.Decimal(5, 2)
+  lng                                                    Decimal?              @db.Decimal(5, 2)
+  academies                                              academies[]
+  academy_invites_sent                                   academy_invites[]
+  attendance                                             attendance[]
+  bookings                                               bookings[]
+  chat_messages                                          chat_messages[]
+  chat_threads_chat_threads_blocked_by_user_idTousers    chat_threads[]        @relation("chat_threads_blocked_by_user_idTousers")
+  chat_threads_chat_threads_member_user_idTousers        chat_threads[]        @relation("chat_threads_member_user_idTousers")
+  chat_threads_chat_threads_started_by_user_idTousers    chat_threads[]        @relation("chat_threads_started_by_user_idTousers")
+  coaches                                                coaches?
+  competition_entries                                    competition_entries[]
+  competitions                                           competitions[]
+  consents                                               consents[]
+  devices                                                devices[]
+  enrolments                                             enrolments[]
+  favourites                                             favourites[]
+  match_confirmations                                    match_confirmations[]
+  match_side_players                                     match_side_players[]
+  matches_matches_created_by_user_idTousers              matches[]             @relation("matches_created_by_user_idTousers")
+  matches_matches_disputed_by_user_idTousers             matches[]             @relation("matches_disputed_by_user_idTousers")
+  matches_matches_resolved_by_user_idTousers             matches[]             @relation("matches_resolved_by_user_idTousers")
+  matches_matches_scorer_user_idTousers                  matches[]             @relation("matches_scorer_user_idTousers")
+  matches_matches_submitted_by_user_idTousers            matches[]             @relation("matches_submitted_by_user_idTousers")
+  notification_prefs                                     notification_prefs[]
+  notifications                                          notifications[]
+  payments                                               payments[]
+  players                                                players[]
+  rally_audit_log                                        rally_audit_log[]
+  rally_events                                           rally_events[]
+  refresh_tokens                                         refresh_tokens[]
+  refunds                                                refunds[]
+  reports                                                reports[]
+  reviews                                                reviews[]
+  selector_profiles_selector_profiles_user_idTousers     selector_profiles?    @relation("selector_profiles_user_idTousers")
+  selector_profiles_selector_profiles_verified_byTousers selector_profiles[]   @relation("selector_profiles_verified_byTousers")
+  shortlists                                             shortlists[]
+  sport_requests                                         sport_requests[]
+  uploads                                                uploads[]
+  user_roles                                             user_roles[]
+  user_sports                                            user_sports[]
+  cities                                                 cities?               @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model venue_sports {
@@ -1022,56 +1031,69 @@ model match_sides {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model matches {
-  id                                        String                @id @db.Uuid
-  kind                                      String                @default("FRIENDLY")
-  competition_id                            String?               @db.Uuid
-  sport_code                                String
-  category                                  String
-  status                                    String                @default("SCHEDULED")
-  created_by_user_id                        String                @db.Uuid
-  scorer_user_id                            String?               @db.Uuid
-  court                                     String?
-  scheduled_at                              DateTime?             @db.Timestamptz(6)
-  started_at                                DateTime?             @db.Timestamptz(6)
-  ended_at                                  DateTime?             @db.Timestamptz(6)
-  submitted_at                              DateTime?             @db.Timestamptz(6)
-  submitted_by_user_id                      String?               @db.Uuid
-  confirmed_at                              DateTime?             @db.Timestamptz(6)
-  winner_side                               Int?                  @db.SmallInt
-  result_reason                             String                @default("COMPLETED")
-  result_note                               String?
-  format                                    String                @default("BEST_OF_3")
-  points_per_game                           Int                   @default(21) @db.SmallInt
-  deuce_enabled                             Boolean               @default(true)
-  fun_commentary                            Boolean               @default(true)
-  locale                                    String                @default("en")
-  rated                                     Boolean               @default(false)
-  player_of_match_id                        String?               @db.Uuid
-  dispute_reason                            String?
-  disputed_by_user_id                       String?               @db.Uuid
-  resolved_by_user_id                       String?               @db.Uuid
-  rally_version                             Int                   @default(0)
-  created_at                                DateTime              @default(now()) @db.Timestamptz(6)
-  updated_at                                DateTime              @default(now()) @db.Timestamptz(6)
-  commentary_lines                          commentary_lines[]
-  match_confirmations                       match_confirmations[]
-  match_games                               match_games[]
-  match_side_players                        match_side_players[]
-  match_sides                               match_sides[]
-  users_matches_created_by_user_idTousers   users                 @relation("matches_created_by_user_idTousers", fields: [created_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users_matches_disputed_by_user_idTousers  users?                @relation("matches_disputed_by_user_idTousers", fields: [disputed_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  players                                   players?              @relation(fields: [player_of_match_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users_matches_resolved_by_user_idTousers  users?                @relation("matches_resolved_by_user_idTousers", fields: [resolved_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users_matches_scorer_user_idTousers       users?                @relation("matches_scorer_user_idTousers", fields: [scorer_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  sports                                    sports                @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
-  users_matches_submitted_by_user_idTousers users?                @relation("matches_submitted_by_user_idTousers", fields: [submitted_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  player_match_stats                        player_match_stats[]
-  rally_audit_log                           rally_audit_log[]
-  rally_events                              rally_events[]
-  rating_history                            rating_history[]
+  id                                                         String                @id @db.Uuid
+  kind                                                       String                @default("FRIENDLY")
+  competition_id                                             String?               @db.Uuid
+  sport_code                                                 String
+  category                                                   String
+  status                                                     String                @default("SCHEDULED")
+  created_by_user_id                                         String                @db.Uuid
+  scorer_user_id                                             String?               @db.Uuid
+  court                                                      String?
+  scheduled_at                                               DateTime?             @db.Timestamptz(6)
+  started_at                                                 DateTime?             @db.Timestamptz(6)
+  ended_at                                                   DateTime?             @db.Timestamptz(6)
+  submitted_at                                               DateTime?             @db.Timestamptz(6)
+  submitted_by_user_id                                       String?               @db.Uuid
+  confirmed_at                                               DateTime?             @db.Timestamptz(6)
+  winner_side                                                Int?                  @db.SmallInt
+  result_reason                                              String                @default("COMPLETED")
+  result_note                                                String?
+  format                                                     String                @default("BEST_OF_3")
+  points_per_game                                            Int                   @default(21) @db.SmallInt
+  deuce_enabled                                              Boolean               @default(true)
+  fun_commentary                                             Boolean               @default(true)
+  locale                                                     String                @default("en")
+  rated                                                      Boolean               @default(false)
+  player_of_match_id                                         String?               @db.Uuid
+  dispute_reason                                             String?
+  disputed_by_user_id                                        String?               @db.Uuid
+  resolved_by_user_id                                        String?               @db.Uuid
+  rally_version                                              Int                   @default(0)
+  created_at                                                 DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at                                                 DateTime              @default(now()) @db.Timestamptz(6)
+  round_id                                                   String?               @db.Uuid
+  position                                                   Int?                  @db.SmallInt
+  next_match_id                                              String?               @db.Uuid
+  next_side_no                                               Int?                  @db.SmallInt
+  entry1_id                                                  String?               @db.Uuid
+  entry2_id                                                  String?               @db.Uuid
+  commentary_lines                                           commentary_lines[]
+  match_confirmations                                        match_confirmations[]
+  match_games                                                match_games[]
+  match_side_players                                         match_side_players[]
+  match_sides                                                match_sides[]
+  competitions                                               competitions?         @relation(fields: [competition_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "matches_competition_fk")
+  users_matches_created_by_user_idTousers                    users                 @relation("matches_created_by_user_idTousers", fields: [created_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_matches_disputed_by_user_idTousers                   users?                @relation("matches_disputed_by_user_idTousers", fields: [disputed_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  competition_entries_matches_entry1_idTocompetition_entries competition_entries?  @relation("matches_entry1_idTocompetition_entries", fields: [entry1_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  competition_entries_matches_entry2_idTocompetition_entries competition_entries?  @relation("matches_entry2_idTocompetition_entries", fields: [entry2_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  matches                                                    matches?              @relation("matchesTomatches", fields: [next_match_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_matches                                              matches[]             @relation("matchesTomatches")
+  players                                                    players?              @relation(fields: [player_of_match_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_matches_resolved_by_user_idTousers                   users?                @relation("matches_resolved_by_user_idTousers", fields: [resolved_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  fixtures_rounds                                            fixtures_rounds?      @relation(fields: [round_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_matches_scorer_user_idTousers                        users?                @relation("matches_scorer_user_idTousers", fields: [scorer_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports                                                     sports                @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  users_matches_submitted_by_user_idTousers                  users?                @relation("matches_submitted_by_user_idTousers", fields: [submitted_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  player_match_stats                                         player_match_stats[]
+  rally_audit_log                                            rally_audit_log[]
+  rally_events                                               rally_events[]
+  rating_history                                             rating_history[]
 
   @@index([created_by_user_id, created_at(sort: Desc)], map: "matches_creator_idx")
   @@index([status, started_at(sort: Desc)], map: "matches_status_idx")
+  @@index([competition_id, round_id, position], map: "matches_competition_idx")
 }
 
 model player_career_stats {
@@ -1181,6 +1203,127 @@ model rating_history {
 
   @@unique([match_id, player_id])
   @@index([player_id, sport_code, created_at(sort: Desc)], map: "rating_history_player_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model competition_categories {
+  id                String       @id @db.Uuid
+  competition_id    String       @db.Uuid
+  category          String
+  fixture_type      String       @default("KNOCKOUT")
+  format            String       @default("BEST_OF_3")
+  points_per_game   Int          @default(21) @db.SmallInt
+  deuce             Boolean      @default(true)
+  max_entries       Int?
+  fixture_generated Boolean      @default(false)
+  competitions      competitions @relation(fields: [competition_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([competition_id, category])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model competition_entries {
+  id                                             String                      @id @db.Uuid
+  competition_id                                 String                      @db.Uuid
+  category                                       String
+  status                                         String                      @default("CONFIRMED")
+  seed                                           Int?
+  created_by_user_id                             String                      @db.Uuid
+  created_at                                     DateTime                    @default(now()) @db.Timestamptz(6)
+  competitions                                   competitions                @relation(fields: [competition_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users                                          users                       @relation(fields: [created_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  competition_entry_players                      competition_entry_players[]
+  matches_matches_entry1_idTocompetition_entries matches[]                   @relation("matches_entry1_idTocompetition_entries")
+  matches_matches_entry2_idTocompetition_entries matches[]                   @relation("matches_entry2_idTocompetition_entries")
+
+  @@index([competition_id, category], map: "competition_entries_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model competition_entry_players {
+  entry_id            String              @db.Uuid
+  slot_no             Int                 @db.SmallInt
+  player_id           String              @db.Uuid
+  accepted            Boolean             @default(false)
+  competition_entries competition_entries @relation(fields: [entry_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  players             players             @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([entry_id, slot_no])
+  @@index([player_id], map: "competition_entry_players_player_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model competitions {
+  id                     String                   @id @db.Uuid
+  organiser_user_id      String                   @db.Uuid
+  name                   String
+  description            String?
+  sport_code             String
+  status                 String                   @default("DRAFT")
+  city_id                String?                  @db.Uuid
+  venue_name             String?
+  starts_on              DateTime?                @db.Date
+  ends_on                DateTime?                @db.Date
+  fun_commentary         Boolean                  @default(false)
+  scorer_user_ids        String[]                 @default([]) @db.Uuid
+  created_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  competition_categories competition_categories[]
+  competition_entries    competition_entries[]
+  cities                 cities?                  @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                  users                    @relation(fields: [organiser_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sports                 sports                   @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  fixtures_rounds        fixtures_rounds[]
+  matches                matches[]
+
+  @@index([status, starts_on], map: "competitions_status_idx")
+}
+
+model fixtures_rounds {
+  id             String       @id @db.Uuid
+  competition_id String       @db.Uuid
+  category       String
+  round_no       Int          @db.SmallInt
+  name           String
+  competitions   competitions @relation(fields: [competition_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  matches        matches[]
+
+  @@unique([competition_id, category, round_no])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model selector_profiles {
+  user_id                                    String    @id @db.Uuid
+  org_name                                   String
+  status                                     String    @default("PENDING")
+  verified_by                                String?   @db.Uuid
+  verified_at                                DateTime? @db.Timestamptz(6)
+  created_at                                 DateTime  @default(now()) @db.Timestamptz(6)
+  users_selector_profiles_user_idTousers     users     @relation("selector_profiles_user_idTousers", fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_selector_profiles_verified_byTousers users?    @relation("selector_profiles_verified_byTousers", fields: [verified_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model shortlist_players {
+  shortlist_id String     @db.Uuid
+  player_id    String     @db.Uuid
+  note         String?
+  added_at     DateTime   @default(now()) @db.Timestamptz(6)
+  players      players    @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  shortlists   shortlists @relation(fields: [shortlist_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([shortlist_id, player_id])
+}
+
+model shortlists {
+  id                String              @id @db.Uuid
+  selector_user_id  String              @db.Uuid
+  name              String
+  note              String?
+  created_at        DateTime            @default(now()) @db.Timestamptz(6)
+  shortlist_players shortlist_players[]
+  users             users               @relation(fields: [selector_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([selector_user_id], map: "shortlists_user_idx")
 }
 
 enum attendance_source {
@@ -1345,6 +1488,7 @@ enum role_type {
   COACH
   ACADEMY_ADMIN
   PLATFORM_ADMIN
+  SELECTOR
 }
 
 enum scope_type {
