@@ -1,3 +1,4 @@
+import { SessionsService as BatchSessionsService } from '../../src/modules/batches/sessions.service';
 import { INestApplicationContext } from '@nestjs/common';
 import { AuthUser } from '../../src/common/auth';
 import { newId, uuidV5 } from '../../src/common/ids';
@@ -199,6 +200,11 @@ export async function seedPersonaDemo(app: INestApplicationContext, log: (m: str
     await prisma.user_sports.upsert({ where: { user_id_sport_code: { user_id: nisha.id, sport_code: SPORT } }, update: {}, create: { user_id: nisha.id, sport_code: SPORT } });
     log('Nisha 9000000004: 1 Kochi enrolment (student only)');
   }
+  // upcoming sessions for every ACTIVE batch (what the nightly job does), and Nisha on them
+  const gen = app.get(BatchSessionsService);
+  const g = await gen.generateAll();
+  for (const e of await prisma.enrolments.findMany({ where: { player_id: nisha.players[0].id, status: 'ACTIVE' } })) await gen.syncParticipants(e.batch_id, e.id);
+  log(`sessions generated for ${g.batches} active batches (+${g.created}); Nisha attached to her upcoming sessions`);
   const phone = '9000000010';
   if (await prisma.users.findUnique({ where: { phone_e164: `+91${phone}` } })) { log('player-only demo user already present'); return { skipped: true }; }
   const userId = uid('ravi'); const playerId = pid('ravi');
