@@ -13,7 +13,7 @@ import { LeaderboardsService } from '../../src/modules/scores/leaderboards.servi
 const NS = '3d8f2b7a-1c64-4e0a-9d2e-5a7b6c8d9e01';
 const uid = (k: string) => uuidV5(`phase2:user:${k}`, NS);
 const pid = (k: string) => uuidV5(`phase2:player:${k}`, NS);
-export const PHASE2_LOGINS = { student: '9000000001', coach: '9000000003', admin: '9000000009', selector: '9000000007', scorer: '9000000008' };
+export const PHASE2_LOGINS = {playerOnly: '9000000010', studentOnly: '9000000004',  student: '9000000001', coach: '9000000003', admin: '9000000009', selector: '9000000007', scorer: '9000000008' };
 const SPORT = 'BADMINTON';
 
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -182,4 +182,41 @@ export async function seedSessionDemo(app: INestApplicationContext, log: (m: str
   await sessions.followSession(as(people.vishnu.id), s.id);
   log(`play session ${s.id}: 4 members, queue [${m1.id}, ${m2.id}], 1 follower (Vishnu 9400000105)`);
   return { skipped: false, sessionId: s.id, matches: [m1.id, m2.id] };
+}
+
+/** CC-21 persona demo logins. Student only: Nisha 9000000004 (one Kochi enrolment). Player only: 9000000010 (rated badminton). Idempotent. */
+export async function seedPersonaDemo(app: INestApplicationContext, log: (m: string) => void = () => undefined) {
+  const prisma = app.get(PrismaService); const matches = app.get(MatchesService); const settle = app.get(SettleService); const rallies = app.get(RalliesService);
+  const as = (id: string): AuthUser => ({ id, roles: ['STUDENT'], sid: 'seed-phase2' });
+  const kochi = await prisma.cities.findFirst({ where: { name: 'Kochi' } });
+  const nisha = await prisma.users.findUnique({ where: { phone_e164: '+919000000004' }, include: { players: { where: { is_self: true } } } });
+  if (!kochi || !nisha?.players[0]) throw new Error('Run seed:demo first');
+  if (!(await prisma.enrolments.count({ where: { player_id: nisha.players[0].id } }))) {
+    const batch = await prisma.batches.findFirst({ where: { status: 'ACTIVE', sport_code: SPORT, venues: { city_id: kochi.id } }, orderBy: { id: 'asc' } });
+    if (!batch) throw new Error('No active Kochi badminton batch to enrol Nisha');
+    const now = new Date(); const end = new Date(now.getTime() + 30 * 86_400_000);
+    await prisma.enrolments.create({ data: { id: uid('enrol:nisha'), batch_id: batch.id, player_id: nisha.players[0].id, enrolled_by_user_id: nisha.id, status: 'ACTIVE', plan: 'MONTHLY', cycle_start: now, cycle_end: end } });
+    await prisma.user_sports.upsert({ where: { user_id_sport_code: { user_id: nisha.id, sport_code: SPORT } }, update: {}, create: { user_id: nisha.id, sport_code: SPORT } });
+    log('Nisha 9000000004: 1 Kochi enrolment (student only)');
+  }
+  const phone = '9000000010';
+  if (await prisma.users.findUnique({ where: { phone_e164: `+91${phone}` } })) { log('player-only demo user already present'); return { skipped: true }; }
+  const userId = uid('ravi'); const playerId = pid('ravi');
+  await prisma.users.create({ data: { id: userId, phone_e164: `+91${phone}`, name: 'Ravi Menon', city_id: kochi.id, kyc_status: 'PASSED', player_only: true, last_active_role: 'STUDENT' } });
+  await prisma.user_roles.create({ data: { user_id: userId, role: 'STUDENT' } });
+  await prisma.players.create({ data: { id: playerId, owner_user_id: userId, is_self: true, first_name: 'Ravi', last_name: 'Menon', dob: new Date('1996-03-14T00:00:00Z'), gender: 'MALE', city_id: kochi.id } });
+  await prisma.player_sports.create({ data: { player_id: playerId, sport_code: SPORT, level: 'INTERMEDIATE' } });
+  const opp = await Promise.all(['9400000101', '9400000102', '9400000103'].map((ph) => prisma.users.findUnique({ where: { phone_e164: `+91${ph}` }, include: { players: { where: { is_self: true } } } })));
+  if (opp.some((o) => !o?.players[0])) throw new Error('Run seed:phase2 first');
+  const results: [number, number][][] = [[[21, 15], [21, 17]], [[18, 21], [21, 19], [21, 16]], [[21, 12], [21, 14]]];
+  for (const [i, o] of opp.entries()) {
+    const m = await matches.create(as(userId), { sportCode: SPORT, category: 'SINGLES', format: 'BEST_OF_3', pointsPerGame: 21, deuce: true, funCommentary: true, myPlayerId: playerId, players: [{ playerId: o!.players[0].id }] });
+    await matches.accept(as(o!.id), m.id, {});
+    await matches.start(as(userId), m.id);
+    for (const [a, b] of results[i]) for (const w of alt(a, b)) await rallies.add(as(userId), m.id, { pointWinnerSide: w });
+    await settle.submit(as(userId), m.id, {});
+    await settle.confirm(as(o!.id), m.id);
+  }
+  log('player-only Ravi Menon 9000000010: 3 rated badminton matches');
+  return { skipped: false };
 }

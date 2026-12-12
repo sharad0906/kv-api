@@ -11,6 +11,7 @@ import { PrismaService } from '../../common/prisma.service';
 import { parse } from '../../common/validation';
 import { resolveCity } from '../reference/geo';
 import { cityDto, maskPhone } from './presenters';
+import { MatchViewService } from '../matches/match-view.service';
 import { removePlayerSport, PlayersService } from '../players/players.service';
 
 const roleEnum = z.enum(['STUDENT', 'PARENT', 'COACH', 'ACADEMY_ADMIN', 'PLATFORM_ADMIN']);
@@ -37,7 +38,7 @@ const patchSchema = z.object({
   whatsappOptIn: z.boolean().optional(),
   lastActiveRole: roleEnum.optional(),
 }).strict().refine((v) => (v.lat === undefined) === (v.lng === undefined), { message: 'lat and lng must be sent together', path: ['lat'] });
-const rolesSchema = z.object({ role: roleEnum, selfPlayer: playerCreateSchema.optional() });
+const rolesSchema = z.object({ role: roleEnum, selfPlayer: playerCreateSchema.optional(), playerOnly: z.boolean().optional() });
 const sportsSchema = z.object({ sportCodes: z.array(z.string().min(1)).min(1).max(30) });
 const deviceSchema = z.object({
   platform: z.enum(['android', 'ios', 'web']),
@@ -53,6 +54,7 @@ export class MeService {
     private readonly cfg: AppConfig,
     @Inject(STORAGE) private readonly storage: Storage,
     private readonly players: PlayersService,
+    private readonly matchView: MatchViewService,
   ) {}
 
   async get(userId: string) {
@@ -67,6 +69,22 @@ export class MeService {
       this.prisma.academies.findFirst({ where: { admin_user_id: userId }, select: { id: true } }),
       this.prisma.notifications.count({ where: { user_id: userId, read_at: null } }),
     ]);
+    const selfIds = playerDtos.map((p: any) => p.id);
+    const career = selfIds.length ? await this.prisma.player_career_stats.findMany({ where: { player_id: { in: selfIds }, matches: { gt: 0 } }, orderBy: { sport_code: 'asc' } }) : [];
+    const bySport = new Map<string, { sportCode: string; rating?: number; matches: number }>();
+    for (const c of career) {
+      const cur = bySport.get(c.sport_code) ?? { sportCode: c.sport_code, matches: 0 };
+      cur.matches += c.matches;
+      if (c.rated_matches > 0 && (cur.rating === undefined || c.rating > cur.rating)) cur.rating = Math.round(c.rating);
+      bySport.set(c.sport_code, cur);
+    }
+    const playedSports = [...bySport.values()];
+    const tasks = await this.prisma.matches.findMany({
+      where: { status: { in: ['SCHEDULED', 'LIVE'] }, OR: [{ scorer_user_id: userId }, { pending_scorer_user_id: userId }] },
+      orderBy: [{ scheduled_at: { sort: 'asc', nulls: 'last' } }, { created_at: 'asc' }],
+    });
+    tasks.sort((a, b) => Number(b.status === 'LIVE') - Number(a.status === 'LIVE'));
+    const next = tasks[0] ? await this.matchView.dto(await this.matchView.load(tasks[0].id), userId, u.user_roles.map((r) => r.role)) : null;
     return {
       id: u.id,
       phoneMasked: maskPhone(u.phone_e164),
@@ -85,6 +103,12 @@ export class MeService {
       coachId: coach?.id ?? null,
       academyId: academy?.id ?? null,
       unreadNotifications: unread,
+      personas: {
+        student: playerDtos.some((p: any) => (p.enrolledSports ?? []).length > 0),
+        player: u.player_only || playedSports.length > 0,
+      },
+      playedSports,
+      scorerTasks: { count: tasks.length, next },
       unreadMessages: 0, // chat arrives with the chat module
     };
   }
@@ -154,6 +178,7 @@ export class MeService {
         if (!me.name) await this.prisma.users.update({ where: { id: user.id }, data: { name: `${sp.firstName} ${sp.lastName}` } });
       }
     }
+    if (b.playerOnly && b.role === 'STUDENT') await this.prisma.users.update({ where: { id: user.id }, data: { player_only: true } });
     await this.prisma.user_roles.upsert({
       where: { user_id_role: { user_id: user.id, role: b.role } }, update: {}, create: { user_id: user.id, role: b.role },
     });

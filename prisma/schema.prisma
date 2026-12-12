@@ -842,6 +842,7 @@ model users {
   updated_at                                                DateTime              @default(now()) @db.Timestamptz(6)
   lat                                                       Decimal?              @db.Decimal(5, 2)
   lng                                                       Decimal?              @db.Decimal(5, 2)
+  player_only                                               Boolean               @default(false)
   academies                                                 academies[]
   academy_invites_sent                                      academy_invites[]
   attendance                                                attendance[]
