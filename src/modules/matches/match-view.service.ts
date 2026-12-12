@@ -47,7 +47,13 @@ export class MatchViewService {
     if (m.status !== 'SCHEDULED') return true;
     if (m.created_by_user_id === uid || m.scorer_user_id === uid || this.isParticipant(m, uid)) return true;
     const u = await this.prisma.users.findUnique({ where: { id: uid } });
-    return !!u && m.match_side_players.some((s: any) => s.invite_phone && s.invite_phone === u.phone_e164);
+    if (u && m.match_side_players.some((s: any) => s.invite_phone && s.invite_phone === u.phone_e164)) return true;
+    if (!m.session_id) return false;
+    // queued matches are visible to the session's creator, members, followers (or anyone if PUBLIC)
+    const s = await this.prisma.play_sessions.findUnique({ where: { id: m.session_id } });
+    if (!s) return false;
+    return s.visibility === 'PUBLIC' || s.creator_id === uid || !!(await this.prisma.session_members.count({ where: { session_id: s.id, user_id: uid } }))
+      || !!(await this.prisma.follows.count({ where: { user_id: uid, target_type: 'SESSION', target_id: s.id } }));
   }
 
   /** BR-24: owners see their own; minors show initials unless LEADERBOARD_PUBLIC consent */
@@ -100,8 +106,11 @@ export class MatchViewService {
     }
     void confirmedSides;
     const scorerUser = m.users_matches_scorer_user_idTousers;
+    const pu = m.pending_scorer_user_id ? await this.prisma.users.findUnique({ where: { id: m.pending_scorer_user_id } }) : null;
+    const pendingScorer = pu ? { userId: pu.id, displayName: nameOf(pu) } : null;
+    const live = ['SCHEDULED', 'LIVE'].includes(m.status);
     return {
-      id: m.id, kind: m.kind, competitionId: m.competition_id, sportCode: m.sport_code, category: m.category, status: m.status, format: m.format, pointsPerGame: m.points_per_game,
+      id: m.id, kind: m.kind, competitionId: m.competition_id, sessionId: m.session_id, queuePos: m.queue_pos, pendingScorer, sportCode: m.sport_code, category: m.category, status: m.status, format: m.format, pointsPerGame: m.points_per_game,
       deuce: m.deuce_enabled, funCommentary: m.fun_commentary, commentaryTone: effectiveTone(m.fun_commentary, this.anyMinor(m)), locale: m.locale, court: m.court,
       scheduledAt: m.scheduled_at?.toISOString() ?? null, startedAt: m.started_at?.toISOString() ?? null, endedAt: m.ended_at?.toISOString() ?? null,
       scorer: { mode: m.scorer_user_id ? 'USER' : 'SELF', userId: m.scorer_user_id, displayName: nameOf(scorerUser) },
@@ -116,7 +125,8 @@ export class MatchViewService {
       ...(ratingDeltas ? { ratingDeltas } : {}),
       me: {
         playerIds: mine.map((s: any) => s.player_id), sideNo: mySides.length === 1 ? mySides[0] : null, isCreator: creator, isScorer: m.scorer_user_id === viewerId, canScore,
-        canSubmit: canScore || (m.status === 'SCHEDULED' && this.canScore(m, viewerId)), canConfirm, needsMyAction: canConfirm || pendingInvite || canResolve,
+        canSubmit: canScore || (m.status === 'SCHEDULED' && this.canScore(m, viewerId)), canConfirm, canNominateScorer: live && (this.canScore(m, viewerId) || creator), isPendingScorer: live && m.pending_scorer_user_id === viewerId,
+        needsMyAction: canConfirm || pendingInvite || canResolve || (live && m.pending_scorer_user_id === viewerId),
       },
       createdAt: m.created_at.toISOString(),
     };

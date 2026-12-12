@@ -5,6 +5,7 @@ import { PrismaService } from '../../src/common/prisma.service';
 import { CompetitionsService } from '../../src/modules/matches/competitions.service';
 import { MatchesService } from '../../src/modules/matches/matches.service';
 import { RalliesService } from '../../src/modules/matches/rallies.service';
+import { SessionsService } from '../../src/modules/matches/sessions.service';
 import { SelectorService } from '../../src/modules/matches/selector.service';
 import { SettleService } from '../../src/modules/matches/settle.service';
 import { LeaderboardsService } from '../../src/modules/scores/leaderboards.service';
@@ -156,4 +157,29 @@ export async function seedPhase2(app: INestApplicationContext, log: (m: string) 
   log(`leaderboard snapshots: ${snaps}`);
   void newId;
   return { skipped: false, played, live, awaiting, disputed, openTournament: open.id, knockout: ko.id };
+}
+
+/** One demo play session: creator Sneha (9000000001), 4 accepted members, 2 queued matches (one with a member scorer), 1 follower. Idempotent. */
+export async function seedSessionDemo(app: INestApplicationContext, log: (m: string) => void = () => undefined) {
+  const prisma = app.get(PrismaService);
+  const sessions = app.get(SessionsService); const matches = app.get(MatchesService);
+  const user = async (phone: string) => prisma.users.findUnique({ where: { phone_e164: `+91${phone}` }, include: { players: { where: { is_self: true } } } });
+  const sneha = await user(PHASE2_LOGINS.student);
+  if (!sneha?.players[0]) throw new Error('Run seed:demo and seed:phase2 first');
+  const NAME = 'Sunday Smash Session';
+  if (await prisma.play_sessions.findFirst({ where: { creator_id: sneha.id, name: NAME } })) { log('demo play session already present'); return { skipped: true }; }
+  const as = (id: string): AuthUser => ({ id, roles: ['STUDENT'], sid: 'seed-phase2' });
+  const people = Object.fromEntries(await Promise.all(['9400000101', '9400000102', '9400000103', '9400000104', '9400000105', '9400000106', '9400000107'].map(async (ph, i) => [['arjun', 'rohit', 'divya', 'kiran', 'vishnu', 'meera', 'anjali'][i], await user(ph)]))) as Record<string, any>;
+  for (const k of ['arjun', 'rohit', 'divya', 'kiran', 'vishnu', 'meera', 'anjali']) if (!people[k]) throw new Error(`Run seed:phase2 first (${k} missing)`);
+  const me = as(sneha.id);
+  const s = await sessions.create(me, { name: NAME, sportCode: SPORT, venue: 'Kadavanthra Indoor Stadium', startsAt: new Date(Date.now() + 86_400_000).toISOString(), visibility: 'PUBLIC' });
+  for (const k of ['arjun', 'rohit', 'divya', 'kiran']) { await sessions.invite(me, s.id, { userId: people[k].id }); await sessions.respond(as(people[k].id), s.id, people[k].id, { accept: true }); }
+  const q = { category: 'SINGLES', format: 'BEST_OF_3', pointsPerGame: 21, deuce: true, funCommentary: true, myPlayerId: sneha.players[0].id };
+  const m1 = await sessions.queue(me, s.id, { ...q, players: [{ playerId: people.meera.players[0].id }], scorerMode: 'USER', scorerUserId: people.arjun.id, court: 'Court 1' });
+  await matches.accept(as(people.meera.id), m1.id, {});
+  const m2 = await sessions.queue(me, s.id, { ...q, players: [{ playerId: people.anjali.players[0].id }], court: 'Court 2' });
+  await matches.accept(as(people.anjali.id), m2.id, {});
+  await sessions.followSession(as(people.vishnu.id), s.id);
+  log(`play session ${s.id}: 4 members, queue [${m1.id}, ${m2.id}], 1 follower (Vishnu 9400000105)`);
+  return { skipped: false, sessionId: s.id, matches: [m1.id, m2.id] };
 }

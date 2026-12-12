@@ -137,7 +137,7 @@ export class MatchesService {
     const rows = await this.prisma.matches.findMany({
       where: {
         ...(q.status ? { status: q.status } : {}), ...(q.sportCode ? { sport_code: q.sportCode } : {}),
-        OR: [{ created_by_user_id: user.id }, { scorer_user_id: user.id }, { match_side_players: { some: { players: { owner_user_id: user.id } } } }, { match_side_players: { some: { invite_phone: me.phone_e164, player_id: null } } }],
+        OR: [{ created_by_user_id: user.id }, { scorer_user_id: user.id }, { pending_scorer_user_id: user.id }, { match_side_players: { some: { players: { owner_user_id: user.id } } } }, { match_side_players: { some: { invite_phone: me.phone_e164, player_id: null } } }],
       },
       include: MATCH_INCLUDE, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: 200,
     });
@@ -174,6 +174,7 @@ export class MatchesService {
     if (b.scorerMode === 'USER' || (!b.scorerMode && b.scorerUserId)) {
       if (!b.scorerUserId) throw new AppError('VALIDATION_FAILED', 'scorerUserId is required', 400, [{ field: 'scorerUserId', message: 'required' }]);
       await this.checkScorer(b.scorerUserId, m.match_side_players.map((s: any) => s.players?.owner_user_id).filter(Boolean));
+      if (m.session_id && !(await this.prisma.session_members.count({ where: { session_id: m.session_id, user_id: b.scorerUserId, status: 'ACCEPTED' } }))) throw new AppError('VALIDATION_FAILED', 'The scorer must be an accepted member of the session', 422, [{ field: 'scorerUserId', message: 'not a session member' }]);
       data.scorer_user_id = b.scorerUserId;
     }
     await this.prisma.matches.update({ where: { id }, data: { ...data, updated_at: this.clock.now() } });

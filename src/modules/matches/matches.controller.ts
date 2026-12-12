@@ -1,17 +1,18 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { AuthUser, CurrentUser } from '../../common/auth';
 import { parsePage } from '../../common/pagination';
 import { RateLimit } from '../../common/rate-limit';
 import { MatchesService } from './matches.service';
 import { PlayerStatsService } from './player-stats.service';
 import { RalliesService } from './rallies.service';
+import { ScorerService } from './scorer.service';
 import { SettleService } from './settle.service';
 
 const uuid = () => new ParseUUIDPipe();
 
 @Controller()
 export class MatchesController {
-  constructor(private readonly matches: MatchesService, private readonly rallies: RalliesService, private readonly settle: SettleService, private readonly stats: PlayerStatsService) {}
+  constructor(private readonly matches: MatchesService, private readonly rallies: RalliesService, private readonly settle: SettleService, private readonly stats: PlayerStatsService, private readonly scorer: ScorerService) {}
 
   @Get('matches') list(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.matches.list(u, q, parsePage(q)); }
   @Post('matches') @HttpCode(201) create(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.matches.create(u, b); }
@@ -24,6 +25,11 @@ export class MatchesController {
   @Post('matches/:id/invites/accept') @HttpCode(200) accept(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.accept(u, id, b); }
   @Post('matches/:id/invites/decline') @HttpCode(200) decline(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.decline(u, id, b); }
   @Get('match-invites/:token') preview(@CurrentUser() u: AuthUser, @Param('token') token: string) { return this.matches.invitePreview(u, token); }
+
+  @Put('matches/:id/scorer') nominate(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.scorer.nominate(u, id, b); }
+  @Post('matches/:id/scorer/accept') @HttpCode(200) scorerAccept(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.scorer.accept(u, id); }
+  @Post('matches/:id/scorer/decline') @HttpCode(200) scorerDecline(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.scorer.decline(u, id); }
+  @Post('matches/:id/handover') @HttpCode(200) handover(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.scorer.nominate(u, id, b, true); }
 
   @Post('matches/:id/start') @HttpCode(200) start(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.matches.start(u, id); }
   @Get('matches/:id/live') liveScore(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.rallies.live(u, id); }

@@ -3,12 +3,13 @@ import { AuthUser, CurrentUser, Roles } from '../../common/auth';
 import { parsePage } from '../../common/pagination';
 import { CompetitionsService } from './competitions.service';
 import { SelectorService } from './selector.service';
+import { SessionsService } from './sessions.service';
 
 const uuid = () => new ParseUUIDPipe();
 
 @Controller()
 export class CompetitionsController {
-  constructor(private readonly comps: CompetitionsService, private readonly selector: SelectorService) {}
+  constructor(private readonly comps: CompetitionsService, private readonly selector: SelectorService, private readonly sessions: SessionsService) {}
 
   @Get('competitions') list(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.comps.list(u, q, parsePage(q)); }
   @Post('competitions') @HttpCode(201) create(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.comps.create(u, b); }
@@ -40,4 +41,20 @@ export class CompetitionsController {
   @Get('selector/contact-requests') @Roles('SELECTOR') myRequests(@CurrentUser() u: AuthUser) { return this.selector.myRequests(u); }
   @Get('me/contact-requests') inbox(@CurrentUser() u: AuthUser, @Query('status') s?: string) { return this.selector.inbox(u, s); }
   @Post('contact-requests/:id/respond') @HttpCode(200) respond(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.selector.respond(u, id, b); }
+
+  @Get('sessions') mySessions(@CurrentUser() u: AuthUser) { return this.sessions.mine(u); }
+  @Post('sessions') @HttpCode(201) createSession(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.sessions.create(u, b); }
+  @Get('sessions/:id') getSession(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.sessions.get(u, id); }
+  @Patch('sessions/:id') patchSession(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.sessions.patch(u, id, b); }
+  @Post('sessions/:id/close') @HttpCode(200) closeSession(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.sessions.close(u, id); }
+  @Post('sessions/:id/members') @HttpCode(201) invite(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.sessions.invite(u, id, b); }
+  @Patch('sessions/:id/members/:userId') respondMember(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Param('userId', uuid()) uid: string, @Body() b: unknown) { return this.sessions.respond(u, id, uid, b); }
+  @Delete('sessions/:id/members/:userId') removeMember(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Param('userId', uuid()) uid: string) { return this.sessions.remove(u, id, uid); }
+  @Post('sessions/:id/matches') @HttpCode(201) queue(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: any) { return this.sessions.queue(u, id, b); }
+  @Patch('sessions/:id/matches') reorder(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.sessions.reorder(u, id, b); }
+  @Post('sessions/:id/follow') @HttpCode(201) followSession(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.sessions.followSession(u, id); }
+  @Delete('sessions/:id/follow') @HttpCode(204) async unfollowSession(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { await this.sessions.unfollow(u, 'SESSION', id); }
+  @Post('competitions/:id/follow') @HttpCode(201) followComp(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.sessions.followCompetition(u, id); }
+  @Delete('competitions/:id/follow') @HttpCode(204) async unfollowComp(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { await this.sessions.unfollow(u, 'TOURNAMENT', id); }
+  @Get('follows') follows(@CurrentUser() u: AuthUser) { return this.sessions.follows(u); }
 }

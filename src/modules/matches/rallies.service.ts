@@ -159,7 +159,7 @@ export class RalliesService {
     const off = page.cursor?.o ? Number(page.cursor.o) : 0;
     const rows = await this.prisma.rally_audit_log.findMany({ where: { match_id: id }, orderBy: [{ at: 'asc' }, { id: 'asc' }], skip: off, take: page.limit + 1 });
     const users = await this.prisma.users.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.actor_id))] } } });
-    const items = rows.map((r) => ({ id: r.id, rallyId: r.rally_id, action: r.action, actorId: r.actor_id, actorName: users.find((u) => u.id === r.actor_id)?.name ?? undefined, at: r.at.toISOString(), before: r.before ?? null, after: r.after ?? null }));
+    const items = rows.map((r) => ({ id: r.id, rallyId: r.rally_id ?? null, action: r.action, actorId: r.actor_id, actorName: users.find((u) => u.id === r.actor_id)?.name ?? undefined, at: r.at.toISOString(), before: r.before ?? null, after: r.after ?? null }));
     return buildPage(items, page.limit, () => ({ o: off + page.limit }));
   }
 

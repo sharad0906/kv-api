@@ -4,13 +4,13 @@ import { PrismaClient } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import { adminDatabaseUrl } from './support/env';
 import { seedDemo } from '../seed/lib/demo';
-import { seedPhase2 } from '../seed/lib/phase2';
+import { seedPhase2, seedSessionDemo } from '../seed/lib/phase2';
 
 /** Whole Phase 2 demo seed against its own throw-away database (after seed:demo). */
 describe('seed:phase2 (P2-D)', () => {
   const DB = 'khelveer_phase2_test';
   const url = (() => { const u = new URL(adminDatabaseUrl()); u.pathname = `/${DB}`; return u.toString(); })();
-  let app: any; let prisma: PrismaClient; let first: any; const saved = process.env.DATABASE_URL;
+  let session: any; let app: any; let prisma: PrismaClient; let first: any; const saved = process.env.DATABASE_URL;
   jest.setTimeout(420_000);
 
   beforeAll(async () => {
@@ -27,11 +27,22 @@ describe('seed:phase2 (P2-D)', () => {
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication(); await app.init();
     first = await seedPhase2(app);
+    session = await seedSessionDemo(app);
   });
   afterAll(async () => {
     await app?.close(); await prisma.$disconnect(); process.env.DATABASE_URL = saved;
     const admin = new Client({ connectionString: adminDatabaseUrl() });
     await admin.connect(); await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`); await admin.end();
+  });
+
+  it('seeds the demo play session once', async () => {
+    expect(session.skipped).toBe(false);
+    const s = await prisma.play_sessions.findUniqueOrThrow({ where: { id: session.sessionId } });
+    expect(s).toMatchObject({ visibility: 'PUBLIC', status: 'OPEN' });
+    expect(await prisma.session_members.count({ where: { session_id: s.id, status: 'ACCEPTED' } })).toBe(4);
+    expect((await prisma.matches.findMany({ where: { session_id: s.id }, orderBy: { queue_pos: 'asc' } })).map((m) => [m.queue_pos, m.status])).toEqual([[1, 'SCHEDULED'], [2, 'SCHEDULED']]);
+    expect(await prisma.follows.count({ where: { target_id: s.id, target_type: 'SESSION' } })).toBe(1);
+    expect((await seedSessionDemo(app)).skipped).toBe(true);
   });
 
   it('builds the scenarios, gives Sneha a rating, and is idempotent', async () => {

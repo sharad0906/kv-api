@@ -59,6 +59,7 @@ export const TEMPLATES: Record<string, Template> = {
   MATCH_RESOLVED: { channels: ['PUSH', 'INBOX'], category: null },
   CONTACT_REQUEST: { channels: ['PUSH', 'INBOX'], category: null },
   CONTACT_RESPONSE: { channels: ['PUSH', 'INBOX'], category: null },
+  SESSION_INVITE: { channels: ['PUSH', 'INBOX'], category: null },
   BADGE_EARNED: { channels: ['PUSH', 'INBOX'], category: 'ASSESSMENTS' },
 };
 
