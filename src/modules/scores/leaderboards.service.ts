@@ -25,13 +25,13 @@ interface Entity {
 }
 const FORMULA: Record<Type, string> = {
   COACH: 'Coach Score (0-1000) blends reviews, student retention, skill improvement, verification and response time.',
-  PLAYER: 'Match-based player rating is coming in a later release.',
+  PLAYER: 'Player rating is Elo-style from confirmed matches: start 1000, provisional until 10 rated matches. Players appear after 5 rated matches.',
   PROGRESS: 'Provisional Progress score = 1000 + 175 x (average skill - 5), adjusted for verification and attendance.',
   ACADEMY: 'Academy score is the mean Coach Score of its verified coaches in this sport (minimum 2 coaches).',
 };
 const initialsOf = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 /** snapshots keep the legacy enum value PLAYER for the progress board (no enum migration) */
-const dbType = (t: Type) => (t === 'PROGRESS' ? 'PLAYER' : t) as 'COACH' | 'PLAYER' | 'ACADEMY';
+const dbType = (t: Type) => (t === 'PROGRESS' ? 'PLAYER' : t === 'PLAYER' ? 'PLAYER_RATING' : t) as 'COACH' | 'PLAYER' | 'ACADEMY' | 'PLAYER_RATING';
 export const segmentKey = (g?: string, b?: string) => `${g ? g[0] : 'ALL'}:${b ?? 'ALL'}`;
 
 /** US-RANK-01: live boards from nightly scores; rankChange compares with the last Monday snapshot (BR-23). */
@@ -64,12 +64,23 @@ export class LeaderboardsService {
   }
 
   private async players(sport: string): Promise<Entity[]> {
-    const now = this.clock.now();
     const rows = await this.prisma.player_ratings.findMany({
       where: { sport_code: sport, rating: { not: null }, players: { deleted_at: null } },
       include: { players: { include: { cities: true, users: { include: { cities: true } } } } },
     });
-    const ids = rows.map((r) => r.player_id);
+    return this.playerEntities(rows.map((r) => ({ players: r.players, score: r.rating! })));
+  }
+  /** Phase 2 Player rating board: Elo from confirmed matches, minimum 5 rated matches */
+  private async ratingPlayers(sport: string): Promise<Entity[]> {
+    const rows = await this.prisma.player_career_stats.findMany({
+      where: { sport_code: sport, rated_matches: { gte: 5 }, players: { deleted_at: null } },
+      include: { players: { include: { cities: true, users: { include: { cities: true } } } } },
+    });
+    return this.playerEntities(rows.map((r) => ({ players: r.players, score: Math.round(r.rating) })));
+  }
+  private async playerEntities(rows: { players: any; score: number }[]): Promise<Entity[]> {
+    const now = this.clock.now();
+    const ids = rows.map((r) => r.players.id);
     const consents = await this.prisma.consents.findMany({ where: { player_id: { in: ids }, type: 'LEADERBOARD_PUBLIC' }, orderBy: { created_at: 'desc' } });
     return rows.map((r) => {
       const p = r.players; const city = p.cities ?? p.users.cities ?? null; const age = ageOn(dateStr(p.dob), now);
@@ -78,7 +89,7 @@ export class LeaderboardsService {
       const name = priv ? 'Private player' : `${p.first_name} ${p.last_name.charAt(0)}.`;
       const band = bandOf(age).code;
       return {
-        id: p.id, score: r.rating!, cityId: city?.id ?? null, cityName: city?.name ?? null, state: city?.state ?? null, gender: p.gender as any, band,
+        id: p.id, score: r.score, cityId: city?.id ?? null, cityName: city?.name ?? null, state: city?.state ?? null, gender: p.gender as any, band,
         name, initials: priv ? '?' : initialsOf(`${p.first_name} ${p.last_name}`), avatarKey: priv ? null : p.avatar_key,
         subtitle: priv ? '' : `${city?.name ?? ''}${city && band ? ' · ' : ''}${band === 'OPEN' ? 'Open' : band.replace('U', 'U-')}`, isPrivate: priv, related: [p.owner_user_id],
       };
@@ -100,7 +111,7 @@ export class LeaderboardsService {
     return out;
   }
 
-  private entities(type: Type, sport: string) { return type === 'COACH' ? this.coaches(sport) : type === 'PROGRESS' ? this.players(sport) : type === 'PLAYER' ? Promise.resolve([] as Entity[]) : this.academies(sport); }
+  private entities(type: Type, sport: string) { return type === 'COACH' ? this.coaches(sport) : type === 'PROGRESS' ? this.players(sport) : type === 'PLAYER' ? this.ratingPlayers(sport) : this.academies(sport); }
 
   private static filter(es: Entity[], scope: Scope, scopeValue: string | null, gender?: string, band?: string) {
     return es.filter((e) => (scope === 'CITY' ? e.cityId === scopeValue : scope === 'STATE' ? e.state === scopeValue : true) && (!gender || e.gender === gender) && (!band || e.band === band));
@@ -128,10 +139,9 @@ export class LeaderboardsService {
       if (!st) throw new AppError('VALIDATION_FAILED', 'state is required for state boards', 400, [{ field: 'state', message: 'required' }]);
       scopeValue = st; scopeLabel = st;
     }
-    if (q.type === 'PLAYER') return { type: 'PLAYER', sportCode: q.sportCode, scopeLabel, snapshotAt: this.clock.now().toISOString(), formulaNote: FORMULA.PLAYER, comingSoon: true, me: null, items: [], nextCursor: null };
     const all = await this.entities(q.type, q.sportCode);
     const ranked = LeaderboardsService.rank(LeaderboardsService.filter(all, q.scope, scopeValue, q.gender, q.ageBand));
-    const segment = q.type === 'PROGRESS' ? segmentKey(q.gender, q.ageBand) : 'ALL';
+    const segment = q.type === 'PROGRESS' || q.type === 'PLAYER' ? segmentKey(q.gender, q.ageBand) : 'ALL';
     const snap = await this.prisma.leaderboard_snapshots.findFirst({ where: { type: dbType(q.type), sport_code: q.sportCode, scope: q.scope, scope_value: scopeValue, segment, taken_at: { lte: this.clock.now() } }, orderBy: { taken_at: 'desc' } });
     const before = new Map<string, number>(((snap?.entries as any[]) ?? []).map((x) => [x.entityId, x.rank]));
 
@@ -159,7 +169,7 @@ export class LeaderboardsService {
       this.prisma.players.findMany({ where: { owner_user_id: userId, deleted_at: null }, select: { id: true } }),
       this.prisma.academies.findMany({ where: { admin_user_id: userId }, select: { id: true } }),
     ]);
-    if (type === 'PROGRESS') players.forEach((p) => ids.add(p.id));
+    if (type === 'PROGRESS' || type === 'PLAYER') players.forEach((p) => ids.add(p.id));
     if (type === 'COACH') {
       if (coach) ids.add(coach.id);
       const e = await this.prisma.enrolments.findMany({ where: { player_id: { in: players.map((p) => p.id) }, status: { in: ['ACTIVE', 'RENEWAL_DUE'] }, batches: { sport_code: sport } }, select: { batches: { select: { coach_id: true } } } });
@@ -172,21 +182,32 @@ export class LeaderboardsService {
     return ids;
   }
 
+  /** Player rating ranks of one player on the city, state and India boards (each ranked separately) */
+  async playerRanks(playerId: string, sport: string, city: { cityId: string; cityName: string; state: string } | null) {
+    const all = await this.ratingPlayers(sport);
+    const one = (scope: Scope, value: string | null, label: string) => {
+      const ranked = LeaderboardsService.rank(LeaderboardsService.filter(all, scope, value));
+      const me = ranked.find((r) => r.e.id === playerId);
+      return me ? { rank: me.rank, of: ranked.length, label } : null;
+    };
+    return { city: city ? one('CITY', city.cityId, city.cityName) : null, state: city ? one('STATE', city.state, city.state) : null, india: one('INDIA', null, 'India') };
+  }
+
   // ---------- weekly snapshots (Monday 00:00 IST) ----------
   async snapshotAll(opts: { sportCode?: string } = {}) {
     const now = this.clock.now();
     const sports = await this.prisma.sports.findMany({ where: opts.sportCode ? { code: opts.sportCode } : { enabled: true }, select: { code: true } });
     let rows = 0;
     for (const s of sports) {
-      for (const type of ['COACH', 'PROGRESS', 'ACADEMY'] as Type[]) {
+      for (const type of ['COACH', 'PROGRESS', 'PLAYER', 'ACADEMY'] as Type[]) {
         const all = await this.entities(type, s.code);
         if (!all.length) continue;
         const groups = new Map<string, { scope: Scope; value: string | null; seg: string; g?: string; b?: string }>();
-        const add = (scope: Scope, value: string | null, g?: string, b?: string) => groups.set(`${scope}|${value}|${segmentKey(g, b)}`, { scope, value, seg: type === 'PROGRESS' ? segmentKey(g, b) : 'ALL', g, b });
+        const add = (scope: Scope, value: string | null, g?: string, b?: string) => groups.set(`${scope}|${value}|${segmentKey(g, b)}`, { scope, value, seg: type === 'PROGRESS' || type === 'PLAYER' ? segmentKey(g, b) : 'ALL', g, b });
         for (const e of all) {
           const scopes: [Scope, string | null][] = [['INDIA', null]]; if (e.cityId) scopes.push(['CITY', e.cityId]); if (e.state) scopes.push(['STATE', e.state]);
           for (const [sc, v] of scopes) {
-            if (type !== 'PROGRESS') { add(sc, v); continue; }
+            if (type !== 'PROGRESS' && type !== 'PLAYER') { add(sc, v); continue; }
             for (const g of [undefined, e.gender]) for (const b of [undefined, e.band]) add(sc, v, g, b);
           }
         }

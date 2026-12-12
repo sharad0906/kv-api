@@ -60,9 +60,9 @@ describe('leaderboards: live boards, privacy, snapshots and rank change (BR-21, 
     const after = (await board(a, q)).body;
     expect(after.items.map((x: any) => [x.rank, x.rankChange])).toEqual([[1, 0], [2, 1], [3, -1], [4, -1], [5, 0]]);
     expect(after.snapshotAt).not.toBe(r.body.snapshotAt);
-    // PLAYER (match-based) is Phase 2
+    // PLAYER (match-based, Phase 2): no rated matches for volleyball yet, so the board is empty and no longer comingSoon
     const pl = await board(a, 'type=PLAYER&sportCode=VOLLEYBALL&scope=INDIA');
-    expect(pl.status).toBe(200); expect(pl.body).toMatchObject({ type: 'PLAYER', items: [], comingSoon: true, me: null });
+    expect(pl.status).toBe(200); expect(pl.body).toMatchObject({ type: 'PLAYER', items: [], me: null }); expect(pl.body.comingSoon).toBeUndefined();
     // validation
     expectProblem(await board(a, 'type=PROGRESS&sportCode=VOLLEYBALL&scope=CITY&cityId=0190a000-0000-7000-8000-000000000001'), 400, 'VALIDATION_FAILED');
     expectProblem(await board(a, 'type=PROGRESS&sportCode=NOPE&scope=INDIA'), 404, 'NOT_FOUND');

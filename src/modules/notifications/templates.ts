@@ -50,6 +50,13 @@ export const TEMPLATES: Record<string, Template> = {
   ACADEMY_COACH_JOINED: { channels: ['PUSH', 'INBOX'], category: null },
   PAYOUT_FAILED: { channels: ['PUSH', 'INBOX'], category: 'PAYMENTS' },
   PAYOUT_SENT: { channels: ['PUSH', 'INBOX'], category: 'PAYMENTS' },
+  MATCH_INVITE: { channels: ['PUSH', 'INBOX'], category: null },
+  MATCH_INVITE_ACCEPTED: { channels: ['PUSH', 'INBOX'], category: null },
+  MATCH_INVITE_DECLINED: { channels: ['PUSH', 'INBOX'], category: null },
+  MATCH_SCORER_ASSIGNED: { channels: ['PUSH', 'INBOX'], category: null },
+  MATCH_CONFIRM_REQUEST: { channels: ['PUSH', 'INBOX'], category: null },
+  MATCH_DISPUTED: { channels: ['PUSH', 'INBOX'], category: null },
+  MATCH_RESOLVED: { channels: ['PUSH', 'INBOX'], category: null },
   BADGE_EARNED: { channels: ['PUSH', 'INBOX'], category: 'ASSESSMENTS' },
 };
 

@@ -1,0 +1,47 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { AuthUser, CurrentUser } from '../../common/auth';
+import { parsePage } from '../../common/pagination';
+import { RateLimit } from '../../common/rate-limit';
+import { MatchesService } from './matches.service';
+import { PlayerStatsService } from './player-stats.service';
+import { RalliesService } from './rallies.service';
+import { SettleService } from './settle.service';
+
+const uuid = () => new ParseUUIDPipe();
+
+@Controller()
+export class MatchesController {
+  constructor(private readonly matches: MatchesService, private readonly rallies: RalliesService, private readonly settle: SettleService, private readonly stats: PlayerStatsService) {}
+
+  @Get('matches') list(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.matches.list(u, q, parsePage(q)); }
+  @Post('matches') @HttpCode(201) create(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.matches.create(u, b); }
+  /** declared before matches/:id */
+  @Get('matches/live') live(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.matches.live(u, q, parsePage(q)); }
+  @Get('matches/:id') get(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.matches.get(u, id); }
+  @Patch('matches/:id') patch(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.patch(u, id, b); }
+
+  @Post('matches/:id/invites') @HttpCode(201) invite(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.addInvite(u, id, b); }
+  @Post('matches/:id/invites/accept') @HttpCode(200) accept(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.accept(u, id, b); }
+  @Post('matches/:id/invites/decline') @HttpCode(200) decline(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.decline(u, id, b); }
+  @Get('match-invites/:token') preview(@CurrentUser() u: AuthUser, @Param('token') token: string) { return this.matches.invitePreview(u, token); }
+
+  @Post('matches/:id/start') @HttpCode(200) start(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.matches.start(u, id); }
+  @Get('matches/:id/live') liveScore(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.rallies.live(u, id); }
+  @Get('matches/:id/commentary') commentary(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.rallies.commentary(u, id, q); }
+
+  @Post('matches/:id/rallies') @HttpCode(201) addRally(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.rallies.add(u, id, b); }
+  @Delete('matches/:id/rallies') undo(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.rallies.undo(u, id, q); }
+  @Get('matches/:id/rallies/audit') audit(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.rallies.audit(u, id, parsePage(q)); }
+  @Patch('matches/:id/rallies/:rallyId') editRally(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Param('rallyId', uuid()) rid: string, @Body() b: unknown) { return this.rallies.edit(u, id, rid, b); }
+
+  @Post('matches/:id/submit') @HttpCode(200) submit(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.settle.submit(u, id, b); }
+  @Post('matches/:id/confirm') @HttpCode(200) confirm(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.settle.confirm(u, id); }
+  @Post('matches/:id/dispute') @HttpCode(200) dispute(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.settle.dispute(u, id, b); }
+  @Post('matches/:id/resolve') @HttpCode(200) resolve(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.settle.resolve(u, id, b); }
+
+  @RateLimit(60, 60, 'match-player-search') @Get('match-players/search') search(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.stats.search(u, q); }
+  @Get('match-players/recent') recent(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.stats.recent(u, q); }
+  @Get('players/:id/career') career(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.stats.career(u, id, q); }
+  @Get('players/:id/form') form(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.stats.form(u, id, q); }
+  @Get('players/:id/h2h') h2h(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.stats.h2h(u, id, q); }
+}

@@ -1,0 +1,160 @@
+import { Injectable } from '@nestjs/common';
+import { ageOn, Clock } from '../../common/clock';
+import { PrismaService } from '../../common/prisma.service';
+import { AppError } from '../../common/problem';
+import { effectiveTone } from '../../domain/commentary';
+import { GAMES_TO_WIN, Layout, MatchFormat, replay, Rules, serverOf, gamePointSide, matchPointSide, isDeuce, Side } from '../../domain/match-rules';
+import { dateStr } from '../me/presenters';
+
+export const MATCH_INCLUDE = {
+  match_side_players: { include: { players: true }, orderBy: [{ side_no: 'asc' as const }, { slot_no: 'asc' as const }] },
+  match_games: { orderBy: { game_no: 'asc' as const } },
+  match_sides: true,
+  match_confirmations: true,
+  users_matches_scorer_user_idTousers: true,
+};
+export type MatchRow = any;
+export const DEADLINE_MS = 48 * 3_600_000;
+const maskPhone = (e164: string) => `+91 ${e164.replace(/^\+91/, '').slice(0, 2)}•••••${e164.slice(-3)}`;
+const nameOf = (u: { name: string | null } | null) => (u?.name ? `${u.name.split(/\s+/)[0]} ${u.name.split(/\s+/)[1]?.charAt(0) ?? ''}`.trim() : null);
+
+/** Shared read side for matches: loading, access rules and the Match / MatchLive DTOs. */
+@Injectable()
+export class MatchViewService {
+  constructor(private readonly prisma: PrismaService, private readonly clock: Clock) {}
+
+  async load(id: string, db: any = this.prisma): Promise<MatchRow> {
+    const m = await db.matches.findUnique({ where: { id }, include: MATCH_INCLUDE });
+    if (!m) throw new AppError('NOT_FOUND', 'Match not found', 404);
+    return m;
+  }
+  rules(m: MatchRow): Rules { return { format: m.format as MatchFormat, pointsPerGame: m.points_per_game, deuce: m.deuce_enabled }; }
+  layout(m: MatchRow): Layout {
+    const l: Layout = { 1: [], 2: [] };
+    for (const s of m.match_side_players) if (s.player_id) l[s.side_no as Side].push(s.player_id);
+    return l;
+  }
+  ownerOf(m: MatchRow, uid: string) { return m.match_side_players.filter((s: any) => s.players?.owner_user_id === uid); }
+  isParticipant(m: MatchRow, uid: string) { return this.ownerOf(m, uid).length > 0; }
+  /** SELF mode: any participant (or the creator). USER mode: only the assigned scorer. */
+  canScore(m: MatchRow, uid: string) {
+    if (m.scorer_user_id) return m.scorer_user_id === uid;
+    return m.created_by_user_id === uid || this.isParticipant(m, uid);
+  }
+  isAdmin(roles: string[]) { return roles.includes('PLATFORM_ADMIN'); }
+  /** may this user see the match at all */
+  async canView(m: MatchRow, uid: string) {
+    if (m.status !== 'SCHEDULED') return true;
+    if (m.created_by_user_id === uid || m.scorer_user_id === uid || this.isParticipant(m, uid)) return true;
+    const u = await this.prisma.users.findUnique({ where: { id: uid } });
+    return !!u && m.match_side_players.some((s: any) => s.invite_phone && s.invite_phone === u.phone_e164);
+  }
+
+  /** BR-24: owners see their own; minors show initials unless LEADERBOARD_PUBLIC consent */
+  async publicSet(playerIds: string[]): Promise<Set<string>> {
+    if (!playerIds.length) return new Set();
+    const cs = await this.prisma.consents.findMany({ where: { player_id: { in: playerIds }, type: 'LEADERBOARD_PUBLIC' }, orderBy: { created_at: 'desc' } });
+    const seen = new Set<string>(); const ok = new Set<string>();
+    for (const c of cs) { if (seen.has(c.player_id)) continue; seen.add(c.player_id); if (c.granted) ok.add(c.player_id); }
+    return ok;
+  }
+  label(p: any, viewerId: string, pub: Set<string>) {
+    const initials = `${p.first_name.charAt(0)}${p.last_name.charAt(0)}`.toUpperCase();
+    const minor = ageOn(dateStr(p.dob), this.clock.now()) < 18;
+    if (minor && p.owner_user_id !== viewerId && !pub.has(p.id)) return { displayName: `${initials.charAt(0)}.${initials.charAt(1)}.`, initials };
+    return { displayName: `${p.first_name} ${p.last_name.charAt(0)}.`, initials };
+  }
+  anyMinor(m: MatchRow) { return m.match_side_players.some((s: any) => s.players && ageOn(dateStr(s.players.dob), this.clock.now()) < 18); }
+
+  async dto(m: MatchRow, viewerId: string, roles: string[] = []) {
+    const viewer = await this.prisma.users.findUnique({ where: { id: viewerId } });
+    const pids = m.match_side_players.map((s: any) => s.player_id).filter(Boolean) as string[];
+    const [pub, career] = await Promise.all([
+      this.publicSet(pids),
+      pids.length ? this.prisma.player_career_stats.findMany({ where: { player_id: { in: pids }, sport_code: m.sport_code } }) : [],
+    ]);
+    const creator = m.created_by_user_id === viewerId;
+    const slots = m.match_side_players.map((s: any) => {
+      const l = s.players ? this.label(s.players, viewerId, pub) : { displayName: s.invite_name || 'Invited player', initials: (s.invite_name || 'IP').split(/\s+/).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() };
+      const c = career.find((x: any) => x.player_id === s.player_id);
+      return {
+        sideNo: s.side_no, slotNo: s.slot_no, playerId: s.player_id, displayName: l.displayName, initials: l.initials, status: s.status, parentApproval: s.parent_approval,
+        isMine: s.players?.owner_user_id === viewerId, rating: c && c.rated_matches > 0 ? Math.round(c.rating) : null,
+        invitePhoneMasked: s.invite_phone ? maskPhone(s.invite_phone) : null,
+        inviteUrl: creator && s.status === 'INVITED' && s.invite_token ? `https://whistleup.app/m/${s.invite_token}` : null,
+      };
+    });
+    const sides = (n: number) => m.match_sides.find((x: any) => x.side_no === n);
+    const mine = this.ownerOf(m, viewerId);
+    const confirmedSides = new Set(m.match_confirmations.filter((c: any) => c.decision === 'CONFIRM').map((c: any) => c.side_no));
+    const mySides = [...new Set(mine.map((s: any) => s.side_no))] as number[];
+    const canConfirm = m.status === 'SUBMITTED' && mySides.length === 1 && !m.match_confirmations.some((c: any) => c.side_no === mySides[0]);
+    const pendingInvite = m.status === 'SCHEDULED' && m.match_side_players.some((s: any) => s.status === 'INVITED' && (s.players?.owner_user_id === viewerId || (!s.player_id && s.invite_phone && s.invite_phone === viewer?.phone_e164)));
+    const canScore = m.status === 'LIVE' && this.canScore(m, viewerId);
+    const canResolve = m.status === 'DISPUTED' && (this.isAdmin(roles) || m.scorer_user_id === viewerId || (creator && !this.isParticipant(m, viewerId)));
+    const pom = m.player_of_match_id ? m.match_side_players.find((s: any) => s.player_id === m.player_of_match_id) : null;
+    let ratingDeltas: any[] | undefined;
+    if (m.status === 'CONFIRMED' && m.rated) {
+      const rh = await this.prisma.rating_history.findMany({ where: { match_id: m.id } });
+      ratingDeltas = rh.map((r) => ({ playerId: r.player_id, before: Math.round(r.rating_before), after: Math.round(r.rating_after), delta: Math.round(r.rating_after) - Math.round(r.rating_before) }));
+    }
+    void confirmedSides;
+    const scorerUser = m.users_matches_scorer_user_idTousers;
+    return {
+      id: m.id, kind: m.kind, competitionId: m.competition_id, sportCode: m.sport_code, category: m.category, status: m.status, format: m.format, pointsPerGame: m.points_per_game,
+      deuce: m.deuce_enabled, funCommentary: m.fun_commentary, commentaryTone: effectiveTone(m.fun_commentary, this.anyMinor(m)), locale: m.locale, court: m.court,
+      scheduledAt: m.scheduled_at?.toISOString() ?? null, startedAt: m.started_at?.toISOString() ?? null, endedAt: m.ended_at?.toISOString() ?? null,
+      scorer: { mode: m.scorer_user_id ? 'USER' : 'SELF', userId: m.scorer_user_id, displayName: nameOf(scorerUser) },
+      slots,
+      games: m.match_games.map((g: any) => ({ gameNo: g.game_no, side1: g.side1_points, side2: g.side2_points, winnerSide: g.winner_side })),
+      gamesWon: { side1: sides(1)?.games_won ?? 0, side2: sides(2)?.games_won ?? 0 },
+      winnerSide: m.winner_side, resultReason: m.result_reason, resultNote: m.result_note, rated: m.rated,
+      ready: m.match_side_players.every((s: any) => s.status === 'ACCEPTED' && s.parent_approval !== 'PENDING' && s.parent_approval !== 'DECLINED'),
+      playerOfMatch: pom?.players ? { playerId: pom.player_id, displayName: this.label(pom.players, viewerId, pub).displayName } : null,
+      deadlineAt: m.status === 'SUBMITTED' && m.submitted_at ? new Date(m.submitted_at.getTime() + DEADLINE_MS).toISOString() : null,
+      disputeReason: m.dispute_reason,
+      ...(ratingDeltas ? { ratingDeltas } : {}),
+      me: {
+        playerIds: mine.map((s: any) => s.player_id), sideNo: mySides.length === 1 ? mySides[0] : null, isCreator: creator, isScorer: m.scorer_user_id === viewerId, canScore,
+        canSubmit: canScore || (m.status === 'SCHEDULED' && this.canScore(m, viewerId)), canConfirm, needsMyAction: canConfirm || pendingInvite || canResolve,
+      },
+      createdAt: m.created_at.toISOString(),
+    };
+  }
+
+  /** MatchLive from the persisted non-undone rallies */
+  async liveDto(m: MatchRow, db: any = this.prisma) {
+    const rallies = await db.rally_events.findMany({ where: { match_id: m.id, undone_at: null }, orderBy: { seq: 'asc' } });
+    const rules = this.rules(m); const layout = this.layout(m);
+    const { state, infos } = replay(rallies.map((r: any) => r.point_winner_side as Side), rules, layout);
+    const last = rallies[rallies.length - 1] ?? null;
+    const lastCommentary = await db.commentary_lines.findFirst({ where: { match_id: m.id, retracted_at: null }, orderBy: { seq: 'desc' } });
+    const finished = ['SUBMITTED', 'CONFIRMED'].includes(m.status);
+    const over = state.over || (finished && m.result_reason !== 'COMPLETED');
+    const srv = serverOf(state);
+    const srvPlayer = srv.playerId ? m.match_side_players.find((s: any) => s.player_id === srv.playerId)?.players : null;
+    const games = state.games.map((g) => ({ gameNo: g.gameNo, side1: g.side1, side2: g.side2, winnerSide: g.winnerSide }));
+    if (!state.over) games.push({ gameNo: state.gameNo, side1: state.score[0], side2: state.score[1], winnerSide: null });
+    const lastInfo = infos[infos.length - 1];
+    const status = m.status;
+    return {
+      matchId: m.id, status, version: m.rally_version, gameNo: state.over ? state.games.length : state.gameNo,
+      score: state.over ? { side1: state.games[state.games.length - 1].side1, side2: state.games[state.games.length - 1].side2 } : { side1: state.score[0], side2: state.score[1] },
+      gamesWon: { side1: state.gamesWon[0], side2: state.gamesWon[1] },
+      games: rallies.length || status !== 'SCHEDULED' ? games : [],
+      serving: over || status === 'SCHEDULED' ? null : { sideNo: srv.sideNo, serverPlayerId: srv.playerId, serverInitials: srvPlayer ? `${srvPlayer.first_name.charAt(0)}${srvPlayer.last_name.charAt(0)}`.toUpperCase() : '', serveFromRight: srv.fromRight },
+      matchOver: over, winnerSide: m.winner_side ?? state.winner,
+      gamePointSide: gamePointSide(state, rules), matchPointSide: matchPointSide(state, rules), deuce: isDeuce(state, rules),
+      changeEnds: lastInfo?.changeEnds ?? null,
+      lastRally: last ? this.rallyDto(last) : null, rallyCount: rallies.length, commentaryLatestSeq: lastCommentary?.seq ?? 0, updatedAt: (m.updated_at as Date).toISOString(),
+    };
+  }
+  rallyDto(r: any) {
+    const sc = r.score_after as any;
+    return {
+      id: r.id, seq: r.seq, gameNo: r.game_no, serverPlayerId: r.server_player_id, lastHitterPlayerId: r.last_hitter_player_id, shotType: r.shot_type, zoneRow: r.zone_row, zoneCol: r.zone_col,
+      result: r.result, pointWinnerSide: r.point_winner_side, scoreAfter: { gameNo: sc.gameNo, side1: sc.side1, side2: sc.side2, gamesSide1: sc.gamesSide1, gamesSide2: sc.gamesSide2 },
+    };
+  }
+}
+export { GAMES_TO_WIN };

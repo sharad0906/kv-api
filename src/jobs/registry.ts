@@ -12,6 +12,7 @@ import { CoachScoresService } from '../modules/scores/coach-scores.service';
 import { LeaderboardsService } from '../modules/scores/leaderboards.service';
 import { PayoutsService } from '../modules/payments/payouts.service';
 import { DpdpService } from '../modules/dpdp/dpdp.service';
+import { SettleService } from '../modules/matches/settle.service';
 import { SessionsService } from '../modules/batches/sessions.service';
 
 export const SCHEDULED_QUEUE = 'scheduled';
@@ -39,5 +40,6 @@ export const SCHEDULED_JOBS: ScheduledJob[] = [
   { name: 'payouts', cron: '0 6 * * 5', run: (app) => app.get(PayoutsService).build() }, // BR-39 Friday 06:00 IST, admin approves
   { name: 'dpdp-purge', cron: '30 3 * * *', run: (app) => app.get(DpdpService).purgeDue() }, // anonymise 30 days after a deletion request / consent withdrawal
   { name: 'player-ratings', cron: '0 2 * * *', run: (app) => app.get(RatingsService).recomputeAll() }, // BR-22 nightly
+  { name: 'match-auto-confirm', cron: '*/15 * * * *', run: (app) => app.get(SettleService).autoConfirmDue() }, // Phase 2: 48 h unanswered results
   { name: 'badges', cron: '30 2 * * *', run: (app) => app.get(BadgesService).nightly() }, // BR-48 nightly
 ];
