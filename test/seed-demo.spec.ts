@@ -29,6 +29,11 @@ describe('seed:demo (PRD section 16, BE-29)', () => {
     await admin.end();
   });
 
+  it('keeps every enrolment in the enrolled player\'s own city', async () => {
+    const es = await prisma.enrolments.findMany({ include: { players: true, batches: { include: { venues: true } } } });
+    expect(es.filter((e) => e.batches.venues.city_id !== e.players.city_id)).toHaveLength(0);
+  });
+
   it('creates the PRD volumes', async () => {
     expect(result.skipped).toBe(false);
     expect(await prisma.cities.count()).toBe(3);

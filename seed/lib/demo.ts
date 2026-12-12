@@ -277,7 +277,7 @@ export async function seedDemo(prisma: PrismaClient, log: (m: string) => void = 
   for (const p of pRecs) {
     if (chosen.has(p.id)) continue;
     const opts = bRecs.filter((b) => b.sport === p.sport && b.city === p.city && eligible(p, b) && b.taken < b.cap && b.id !== raviEvening.id);
-    const b = opts.length ? pick(opts) : bRecs.filter((x) => eligible(p, x) && x.taken < x.cap && x.sport === p.sport)[0];
+    const b = opts.length ? pick(opts) : bRecs.filter((x) => x.city === p.city && eligible(p, x) && x.taken < x.cap && x.sport === p.sport)[0]; // same city only: a demo user never sees another city's batch
     if (!b) continue;
     const roll = rand();
     const status = roll < 0.86 ? 'ACTIVE' : roll < 0.9 ? 'RENEWAL_DUE' : roll < 0.94 ? 'LAPSED' : roll < 0.97 ? 'CANCELLED' : 'ACTIVE';
