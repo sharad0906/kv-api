@@ -84,7 +84,7 @@ describe('Play sessions, follows, scorer nomination and handover (P2 section 12)
     expectProblem(await ctx.http().post(`${S}/matches/${m.id}/handover`).set(s1.auth).send({ userId: p2.userId }), 422, 'VALIDATION_FAILED'); // playing
     const view = (await ctx.http().get(`${S}/matches/${m.id}`).set(s1.auth).expect(200)).body; // the scorer sees who owns each slot
     expect(view.slots.map((x: any) => x.userId).sort()).toEqual([c.userId, p2.userId].sort());
-    expect((await ctx.http().get(`${S}/matches/${m.id}`).set(s3.auth).expect(404)).status).toBe(404); // outsiders cannot see a queued match at all
+    expect((await ctx.http().get(`${S}/matches/${m.id}`).set(s3.auth).expect(200)).body.slots.every((x: any) => x.userId === null)).toBe(true); // a spectator does not
     const h = await ctx.http().post(`${S}/matches/${m.id}/handover`).set(s1.auth).send({ userId: s2.userId }).expect(200);
     expectContract(h, '/matches/{id}/handover', 'post'); expect(h.body.pendingScorer.userId).toBe(s2.userId); expect(h.body.scorer.userId).toBe(s1.userId);
     // until accepted the old scorer still scores; a decline clears the nomination
