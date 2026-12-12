@@ -32,7 +32,8 @@ export function playerDto(p: any, now: Date, avatarUrl: string | null, consentsC
       sportCode: s.sport_code,
       level: s.level ?? undefined,
       attributes: s.attributes ?? {},
-      rating: p.ratings?.[s.sport_code] ?? null,
+      progressScore: p.ratings?.[s.sport_code] ?? null,
+      rating: p.ratings?.[s.sport_code] ?? null, // deprecated alias of progressScore
       coachName: null,
     })),
     ...(isMinor ? { consentsComplete } : {}),

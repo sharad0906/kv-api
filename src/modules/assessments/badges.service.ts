@@ -47,7 +47,7 @@ export class BadgesService {
       if (r.count && owner) {
         created.push(code);
         const label = all.find((b) => b.code === code)!.label;
-        await this.notifications.notify({ userId: owner, event: 'BADGE_EARNED', title: 'New badge earned', body: label, deepLink: `khelveer://players/${playerId}/sports/${sportCode}` }).catch(() => undefined);
+        await this.notifications.notify({ userId: owner, event: 'BADGE_EARNED', title: 'New progress badge earned', body: label, deepLink: `khelveer://players/${playerId}/sports/${sportCode}` }).catch(() => undefined);
       }
     }
     return created;

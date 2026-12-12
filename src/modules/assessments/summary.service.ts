@@ -41,10 +41,12 @@ export class PlayerSummaryService {
     let coach = enrol?.batches.coaches ?? null;
     if (!coach && latest) coach = await this.prisma.coaches.findUnique({ where: { id: latest.coach.id } });
     const value = rating?.rating ?? null;
+    const rank = value == null ? null : await this.rank(player, sportCode, value, now);
+    const eligibility = { attendedSessions: attended, hasAssessment: hasAssessment > 0 };
     return {
-      sportCode, rating: value, ratingProvisional: true,
-      ratingEligibility: { attendedSessions: attended, hasAssessment: hasAssessment > 0 },
-      rank: value == null ? null : await this.rank(player, sportCode, value, now),
+      sportCode, progressScore: value, progressProvisional: true, progressEligibility: eligibility, progressRank: rank,
+      // deprecated aliases (D-80), kept for older clients
+      rating: value, ratingProvisional: true, ratingEligibility: eligibility, rank,
       attendanceThisMonth: { attended: monthPresent, held: Math.max(monthHeld, monthPresent) },
       ...(coach ? { currentCoach: { id: coach.id, displayName: coach.display_name, initials: coach.display_name.split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0].toUpperCase()).join(''), photoUrl: coach.photo_key ? await this.storage.presignGet(coach.photo_key) : null } } : {}),
       ...(latest ? { latestAssessment: latest } : {}),

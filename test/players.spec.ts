@@ -83,7 +83,7 @@ describe('players, children and consents (US-CHILD-01/02, BR-03/11/40)', () => {
     expectProblem(await ctx.http().put(`/v1/players/${child.id}/sports/NOPE`).set(p.auth).send({}), 422, 'VALIDATION_FAILED');
     const sum = await ctx.http().get(`/v1/players/${child.id}/sports/VOLLEYBALL`).set(p.auth).expect(200);
     expectContract(sum, '/players/{playerId}/sports/{sportCode}', 'get');
-    expect(sum.body).toMatchObject({ rating: null, ratingProvisional: true, ratingEligibility: { attendedSessions: 0, hasAssessment: false }, attendanceThisMonth: { attended: 0, held: 0 }, badges: [] });
+    expect(sum.body).toMatchObject({ progressScore: null, rating: null, ratingProvisional: true, ratingEligibility: { attendedSessions: 0, hasAssessment: false }, attendanceThisMonth: { attended: 0, held: 0 }, badges: [] });
     const other = await makeParent(ctx);
     expectProblem(await ctx.http().patch(`/v1/players/${child.id}`).set(other.auth).send({ firstName: 'X' }), 404, 'NOT_FOUND');
     expectProblem(await ctx.http().put(`/v1/players/${child.id}/sports/VOLLEYBALL`).set(other.auth).send({}), 404, 'NOT_FOUND');

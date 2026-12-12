@@ -98,7 +98,7 @@ export class AssessmentsService {
     await this.ratings.recompute(player.id, b.sportCode);
     await this.badges.evaluate(player.id, b.sportCode);
     await this.notifications.notify({
-      userId: player.owner_user_id, event: 'ASSESSMENT_NEW', title: `${player.first_name} has a new assessment`, body: `${coach.display_name} shared the latest skill scores.`,
+      userId: player.owner_user_id, event: 'ASSESSMENT_NEW', title: `${player.first_name} has a new assessment`, body: `${coach.display_name} updated the progress score.`,
       deepLink: `khelveer://players/${player.id}/sports/${b.sportCode}`,
     }).catch(() => undefined);
     return this.dto(await this.prisma.assessments.findUniqueOrThrow({ where: { id }, include: { assessment_scores: true } }), await this.coachMini(coach));

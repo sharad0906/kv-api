@@ -33,7 +33,7 @@ describe('leaderboards: live boards, privacy, snapshots and rank change (BR-21, 
       await ctx.prisma.players.update({ where: { id: k.id }, data: { city_id: city.id } });
       await ctx.prisma.player_ratings.create({ data: { player_id: k.id, sport_code: 'VOLLEYBALL', rating: r } });
     }
-    const q = `type=PLAYER&sportCode=VOLLEYBALL&scope=CITY&cityId=${city.id}`;
+    const q = `type=PROGRESS&sportCode=VOLLEYBALL&scope=CITY&cityId=${city.id}`;
     const r = await board(a, q).expect(200);
     expectContract(r, '/leaderboards', 'get');
     expect(r.body.scopeLabel).toBe(city.name);
@@ -51,8 +51,8 @@ describe('leaderboards: live boards, privacy, snapshots and rank change (BR-21, 
     const p1 = (await board(a, `${q}&limit=2`)).body; expect(p1.items).toHaveLength(2); expect(p1.nextCursor).toBeTruthy();
     expect((await board(a, `${q}&limit=10&cursor=${p1.nextCursor}`)).body.items).toHaveLength(3);
     // state and India scopes include the city's entries
-    expect((await board(a, `type=PLAYER&sportCode=VOLLEYBALL&scope=STATE&state=${encodeURIComponent((await ctx.prisma.cities.findUniqueOrThrow({ where: { id: city.id } })).state)}`)).body.items).toHaveLength(5);
-    expect((await board(a, 'type=PLAYER&sportCode=VOLLEYBALL&scope=INDIA&limit=1')).body.items).toHaveLength(1);
+    expect((await board(a, `type=PROGRESS&sportCode=VOLLEYBALL&scope=STATE&state=${encodeURIComponent((await ctx.prisma.cities.findUniqueOrThrow({ where: { id: city.id } })).state)}`)).body.items).toHaveLength(5);
+    expect((await board(a, 'type=PROGRESS&sportCode=VOLLEYBALL&scope=INDIA&limit=1')).body.items).toHaveLength(1);
     // snapshot, then b overtakes a: rankChange compares with the snapshot
     expect((await board(a, q)).body.items.every((x: any) => x.rankChange === 0)).toBe(true);
     expect(await ctx.app.get(LeaderboardsService).snapshotAll({ sportCode: 'VOLLEYBALL' })).toBeGreaterThan(0);
@@ -60,12 +60,15 @@ describe('leaderboards: live boards, privacy, snapshots and rank change (BR-21, 
     const after = (await board(a, q)).body;
     expect(after.items.map((x: any) => [x.rank, x.rankChange])).toEqual([[1, 0], [2, 1], [3, -1], [4, -1], [5, 0]]);
     expect(after.snapshotAt).not.toBe(r.body.snapshotAt);
+    // PLAYER (match-based) is Phase 2
+    const pl = await board(a, 'type=PLAYER&sportCode=VOLLEYBALL&scope=INDIA');
+    expect(pl.status).toBe(200); expect(pl.body).toMatchObject({ type: 'PLAYER', items: [], comingSoon: true, me: null });
     // validation
-    expectProblem(await board(a, 'type=PLAYER&sportCode=VOLLEYBALL&scope=CITY&cityId=0190a000-0000-7000-8000-000000000001'), 400, 'VALIDATION_FAILED');
-    expectProblem(await board(a, 'type=PLAYER&sportCode=NOPE&scope=INDIA'), 404, 'NOT_FOUND');
+    expectProblem(await board(a, 'type=PROGRESS&sportCode=VOLLEYBALL&scope=CITY&cityId=0190a000-0000-7000-8000-000000000001'), 400, 'VALIDATION_FAILED');
+    expectProblem(await board(a, 'type=PROGRESS&sportCode=NOPE&scope=INDIA'), 404, 'NOT_FOUND');
     expectProblem(await board(a, 'type=COACH&sportCode=VOLLEYBALL&scope=INDIA&gender=MALE'), 400, 'VALIDATION_FAILED');
-    expectProblem(await board(a, 'type=PLAYER&sportCode=VOLLEYBALL'), 400, 'VALIDATION_FAILED');
-    expectProblem(await ctx.http().get('/v1/leaderboards?type=PLAYER&sportCode=VOLLEYBALL&scope=INDIA'), 401, 'UNAUTHORIZED');
+    expectProblem(await board(a, 'type=PROGRESS&sportCode=VOLLEYBALL'), 400, 'VALIDATION_FAILED');
+    expectProblem(await ctx.http().get('/v1/leaderboards?type=PROGRESS&sportCode=VOLLEYBALL&scope=INDIA'), 401, 'UNAUTHORIZED');
   });
 
   it('coach and academy boards: BR-21 eligibility (verified, >=3 students, >=3 reviews), academy needs 2 coaches', async () => {

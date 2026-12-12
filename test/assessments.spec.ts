@@ -63,7 +63,7 @@ describe('assessments (BR-47), player rating (BR-22), summary (US-PLAYER-01), ba
     await assess(few.coach, { playerId: few.player.playerId, sportCode: 'VOLLEYBALL', scores: all(7) }).expect(201);
     const s0 = await ctx.http().get(`/v1/players/${few.player.playerId}/sports/VOLLEYBALL`).set(few.player.auth).expect(200);
     expectContract(s0, '/players/{playerId}/sports/{sportCode}', 'get');
-    expect(s0.body).toMatchObject({ rating: null, ratingProvisional: true, ratingEligibility: { attendedSessions: 3, hasAssessment: true }, rank: null });
+    expect(s0.body).toMatchObject({ progressScore: null, progressProvisional: true, progressRank: null, rating: null, ratingProvisional: true, ratingEligibility: { attendedSessions: 3, hasAssessment: true }, rank: null });
     const ok = await setup(4);
     await ctx.prisma.users.update({ where: { id: ok.player.userId }, data: { city_id: ok.coach.cityId } });
     await assess(ok.coach, { playerId: ok.player.playerId, sportCode: 'VOLLEYBALL', scores: all(7) }).expect(201);

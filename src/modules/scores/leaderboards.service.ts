@@ -13,11 +13,11 @@ import { bandOf } from '../assessments/summary.service';
 
 const DAY = 86_400_000;
 const querySchema = z.object({
-  type: z.enum(['COACH', 'PLAYER', 'ACADEMY']), sportCode: z.string().min(2).max(40), scope: z.enum(['CITY', 'STATE', 'INDIA']),
+  type: z.enum(['COACH', 'PLAYER', 'PROGRESS', 'ACADEMY']), sportCode: z.string().min(2).max(40), scope: z.enum(['CITY', 'STATE', 'INDIA']),
   cityId: z.string().uuid().optional(), state: z.string().min(2).max(60).optional(),
   gender: z.enum(['MALE', 'FEMALE']).optional(), ageBand: z.enum(['U12', 'U14', 'U16', 'U18', 'U23', 'OPEN']).optional(),
 });
-type Type = 'COACH' | 'PLAYER' | 'ACADEMY'; type Scope = 'CITY' | 'STATE' | 'INDIA';
+type Type = 'COACH' | 'PLAYER' | 'PROGRESS' | 'ACADEMY'; type Scope = 'CITY' | 'STATE' | 'INDIA';
 interface Entity {
   id: string; score: number; cityId: string | null; cityName: string | null; state: string | null; gender?: 'MALE' | 'FEMALE'; band?: string;
   name: string; initials: string; avatarKey: string | null; subtitle: string; isPrivate: boolean;
@@ -25,10 +25,13 @@ interface Entity {
 }
 const FORMULA: Record<Type, string> = {
   COACH: 'Coach Score (0-1000) blends reviews, student retention, skill improvement, verification and response time.',
-  PLAYER: 'Provisional Player Rating = 1000 + 175 x (average skill - 5), adjusted for verification and attendance.',
+  PLAYER: 'Match-based player rating is coming in a later release.',
+  PROGRESS: 'Provisional Progress score = 1000 + 175 x (average skill - 5), adjusted for verification and attendance.',
   ACADEMY: 'Academy score is the mean Coach Score of its verified coaches in this sport (minimum 2 coaches).',
 };
 const initialsOf = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+/** snapshots keep the legacy enum value PLAYER for the progress board (no enum migration) */
+const dbType = (t: Type) => (t === 'PROGRESS' ? 'PLAYER' : t) as 'COACH' | 'PLAYER' | 'ACADEMY';
 export const segmentKey = (g?: string, b?: string) => `${g ? g[0] : 'ALL'}:${b ?? 'ALL'}`;
 
 /** US-RANK-01: live boards from nightly scores; rankChange compares with the last Monday snapshot (BR-23). */
@@ -97,7 +100,7 @@ export class LeaderboardsService {
     return out;
   }
 
-  private entities(type: Type, sport: string) { return type === 'COACH' ? this.coaches(sport) : type === 'PLAYER' ? this.players(sport) : this.academies(sport); }
+  private entities(type: Type, sport: string) { return type === 'COACH' ? this.coaches(sport) : type === 'PROGRESS' ? this.players(sport) : type === 'PLAYER' ? Promise.resolve([] as Entity[]) : this.academies(sport); }
 
   private static filter(es: Entity[], scope: Scope, scopeValue: string | null, gender?: string, band?: string) {
     return es.filter((e) => (scope === 'CITY' ? e.cityId === scopeValue : scope === 'STATE' ? e.state === scopeValue : true) && (!gender || e.gender === gender) && (!band || e.band === band));
@@ -112,7 +115,7 @@ export class LeaderboardsService {
   async get(user: AuthUser, q0: Record<string, any>, page: PageParams) {
     const q = parse(querySchema, { type: q0.type, sportCode: q0.sportCode, scope: q0.scope, cityId: q0.cityId || undefined, state: q0.state || undefined, gender: q0.gender || undefined, ageBand: q0.ageBand || undefined });
     if (!(await this.prisma.sports.findUnique({ where: { code: q.sportCode } }))) throw new AppError('NOT_FOUND', 'Sport not found', 404);
-    if (q.type !== 'PLAYER' && (q.gender || q.ageBand)) throw new AppError('VALIDATION_FAILED', 'gender and ageBand apply to player boards only', 400, [{ field: q.gender ? 'gender' : 'ageBand', message: 'players only' }]);
+    if (q.type !== 'PROGRESS' && q.type !== 'PLAYER' && (q.gender || q.ageBand)) throw new AppError('VALIDATION_FAILED', 'gender and ageBand apply to player boards only', 400, [{ field: q.gender ? 'gender' : 'ageBand', message: 'players only' }]);
     const me = await this.prisma.users.findUnique({ where: { id: user.id }, include: { cities: true } });
     let scopeValue: string | null = null; let scopeLabel = 'India';
     if (q.scope === 'CITY') {
@@ -125,10 +128,11 @@ export class LeaderboardsService {
       if (!st) throw new AppError('VALIDATION_FAILED', 'state is required for state boards', 400, [{ field: 'state', message: 'required' }]);
       scopeValue = st; scopeLabel = st;
     }
+    if (q.type === 'PLAYER') return { type: 'PLAYER', sportCode: q.sportCode, scopeLabel, snapshotAt: this.clock.now().toISOString(), formulaNote: FORMULA.PLAYER, comingSoon: true, me: null, items: [], nextCursor: null };
     const all = await this.entities(q.type, q.sportCode);
     const ranked = LeaderboardsService.rank(LeaderboardsService.filter(all, q.scope, scopeValue, q.gender, q.ageBand));
-    const segment = q.type === 'PLAYER' ? segmentKey(q.gender, q.ageBand) : 'ALL';
-    const snap = await this.prisma.leaderboard_snapshots.findFirst({ where: { type: q.type, sport_code: q.sportCode, scope: q.scope, scope_value: scopeValue, segment, taken_at: { lte: this.clock.now() } }, orderBy: { taken_at: 'desc' } });
+    const segment = q.type === 'PROGRESS' ? segmentKey(q.gender, q.ageBand) : 'ALL';
+    const snap = await this.prisma.leaderboard_snapshots.findFirst({ where: { type: dbType(q.type), sport_code: q.sportCode, scope: q.scope, scope_value: scopeValue, segment, taken_at: { lte: this.clock.now() } }, orderBy: { taken_at: 'desc' } });
     const before = new Map<string, number>(((snap?.entries as any[]) ?? []).map((x) => [x.entityId, x.rank]));
 
     const mineIds = await this.mine(user.id, q.type, q.sportCode);
@@ -155,7 +159,7 @@ export class LeaderboardsService {
       this.prisma.players.findMany({ where: { owner_user_id: userId, deleted_at: null }, select: { id: true } }),
       this.prisma.academies.findMany({ where: { admin_user_id: userId }, select: { id: true } }),
     ]);
-    if (type === 'PLAYER') players.forEach((p) => ids.add(p.id));
+    if (type === 'PROGRESS') players.forEach((p) => ids.add(p.id));
     if (type === 'COACH') {
       if (coach) ids.add(coach.id);
       const e = await this.prisma.enrolments.findMany({ where: { player_id: { in: players.map((p) => p.id) }, status: { in: ['ACTIVE', 'RENEWAL_DUE'] }, batches: { sport_code: sport } }, select: { batches: { select: { coach_id: true } } } });
@@ -174,22 +178,22 @@ export class LeaderboardsService {
     const sports = await this.prisma.sports.findMany({ where: opts.sportCode ? { code: opts.sportCode } : { enabled: true }, select: { code: true } });
     let rows = 0;
     for (const s of sports) {
-      for (const type of ['COACH', 'PLAYER', 'ACADEMY'] as Type[]) {
+      for (const type of ['COACH', 'PROGRESS', 'ACADEMY'] as Type[]) {
         const all = await this.entities(type, s.code);
         if (!all.length) continue;
         const groups = new Map<string, { scope: Scope; value: string | null; seg: string; g?: string; b?: string }>();
-        const add = (scope: Scope, value: string | null, g?: string, b?: string) => groups.set(`${scope}|${value}|${segmentKey(g, b)}`, { scope, value, seg: type === 'PLAYER' ? segmentKey(g, b) : 'ALL', g, b });
+        const add = (scope: Scope, value: string | null, g?: string, b?: string) => groups.set(`${scope}|${value}|${segmentKey(g, b)}`, { scope, value, seg: type === 'PROGRESS' ? segmentKey(g, b) : 'ALL', g, b });
         for (const e of all) {
           const scopes: [Scope, string | null][] = [['INDIA', null]]; if (e.cityId) scopes.push(['CITY', e.cityId]); if (e.state) scopes.push(['STATE', e.state]);
           for (const [sc, v] of scopes) {
-            if (type !== 'PLAYER') { add(sc, v); continue; }
+            if (type !== 'PROGRESS') { add(sc, v); continue; }
             for (const g of [undefined, e.gender]) for (const b of [undefined, e.band]) add(sc, v, g, b);
           }
         }
         for (const grp of groups.values()) {
           const ranked = LeaderboardsService.rank(LeaderboardsService.filter(all, grp.scope, grp.value, grp.g, grp.b));
           if (!ranked.length) continue;
-          await this.prisma.leaderboard_snapshots.create({ data: { id: newId(), type, sport_code: s.code, scope: grp.scope, scope_value: grp.value, segment: grp.seg, taken_at: now, entries: ranked.map((r) => ({ entityId: r.e.id, rank: r.rank, score: r.e.score })) } });
+          await this.prisma.leaderboard_snapshots.create({ data: { id: newId(), type: dbType(type), sport_code: s.code, scope: grp.scope, scope_value: grp.value, segment: grp.seg, taken_at: now, entries: ranked.map((r) => ({ entityId: r.e.id, rank: r.rank, score: r.e.score })) } });
           rows++;
         }
       }
