@@ -63,7 +63,7 @@ describe('assessments (BR-47), player rating (BR-22), summary (US-PLAYER-01), ba
     await assess(few.coach, { playerId: few.player.playerId, sportCode: 'VOLLEYBALL', scores: all(7) }).expect(201);
     const s0 = await ctx.http().get(`/v1/players/${few.player.playerId}/sports/VOLLEYBALL`).set(few.player.auth).expect(200);
     expectContract(s0, '/players/{playerId}/sports/{sportCode}', 'get');
-    expect(s0.body).toMatchObject({ progressScore: null, progressProvisional: true, progressRank: null, rating: null, ratingProvisional: true, ratingEligibility: { attendedSessions: 3, hasAssessment: true }, rank: null });
+    expect(s0.body).toMatchObject({ progressPrevious: null, progressMax: 1875, sessionsCompletedYtd: expect.any(Number), progressScore: null, progressProvisional: true, progressRank: null, rating: null, ratingProvisional: true, ratingEligibility: { attendedSessions: 3, hasAssessment: true }, rank: null });
     const ok = await setup(4);
     await ctx.prisma.users.update({ where: { id: ok.player.userId }, data: { city_id: ok.coach.cityId } });
     await assess(ok.coach, { playerId: ok.player.playerId, sportCode: 'VOLLEYBALL', scores: all(7) }).expect(201);
@@ -94,6 +94,8 @@ describe('assessments (BR-47), player rating (BR-22), summary (US-PLAYER-01), ba
     expect(r.body.scores.find((s: any) => s.skillCode !== code)).toMatchObject({ previous: 5, delta: 1 });
     const sum = (await ctx.http().get(`/v1/players/${player.playerId}/sports/VOLLEYBALL`).set(player.auth)).body;
     expect(sum.badges.map((b: any) => b.code)).toEqual(expect.arrayContaining(['FIRST_ASSESSMENT', 'SKILL_UP', 'SKILL_8']));
+    expect(sum).toMatchObject({ progressPrevious: 1000, progressMax: 1875 }); // previous assessment averaged 5 (CC-30)
+    expect(sum.sessionsCompletedYtd).toBeLessThanOrEqual(4); expect(sum.sessionsCompletedYtd).toBeGreaterThanOrEqual(0); // attended this year, never more than the 4 attended in all
     // awarded once
     await assess(coach, { playerId: player.playerId, sportCode: 'VOLLEYBALL', scores: all((c) => (c === code ? 8 : 6)) }).expect(201);
     expect(await ctx.prisma.player_badges.count({ where: { player_id: player.playerId, badge_code: 'SKILL_8' } })).toBe(1);

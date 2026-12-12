@@ -43,6 +43,22 @@ export class RatingsService {
     return data.rating;
   }
 
+  /** score at the previous assessment (same attendance and verification factors as now); null without one, or when not rated yet */
+  async previousRating(playerId: string, sportCode: string): Promise<number | null> {
+    const row = await this.prisma.player_ratings.findUnique({ where: { player_id_sport_code: { player_id: playerId, sport_code: sportCode } } });
+    if (!row || row.rating == null || row.verified_factor == null || row.attendance_factor == null) return null;
+    const prev = await this.prisma.assessments.findMany({ where: { player_id: playerId, sport_code: sportCode }, orderBy: [{ period_month: 'desc' }, { updated_at: 'desc' }], skip: 1, take: 1, include: { assessment_scores: true } });
+    const t = prev[0]?.assessment_scores.filter((x) => !x.is_custom).map((x) => x.score) ?? [];
+    if (!t.length) return null;
+    const cfg = await this.config.get<PlayerRatingConfig>('PLAYER_RATING', DEFAULT_PLAYER_RATING);
+    const m = t.reduce((a, x) => a + x, 0) / t.length;
+    return Math.round(cfg.base + cfg.perPoint * (m - 5) * Number(row.verified_factor) * Number(row.attendance_factor));
+  }
+  async progressMax(): Promise<number> {
+    const cfg = await this.config.get<PlayerRatingConfig>('PLAYER_RATING', DEFAULT_PLAYER_RATING);
+    return Math.round(cfg.base + cfg.perPoint * 5); // skill 10, fully verified, full attendance
+  }
+
   /** nightly: every player-sport that has an assessment */
   async recomputeAll() {
     const pairs = await this.prisma.assessments.findMany({ distinct: ['player_id', 'sport_code'], select: { player_id: true, sport_code: true } });

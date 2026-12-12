@@ -144,10 +144,12 @@ export class LeaderboardsService {
     const segment = q.type === 'PROGRESS' || q.type === 'PLAYER' ? segmentKey(q.gender, q.ageBand) : 'ALL';
     const snap = await this.prisma.leaderboard_snapshots.findFirst({ where: { type: dbType(q.type), sport_code: q.sportCode, scope: q.scope, scope_value: scopeValue, segment, taken_at: { lte: this.clock.now() } }, orderBy: { taken_at: 'desc' } });
     const before = new Map<string, number>(((snap?.entries as any[]) ?? []).map((x) => [x.entityId, x.rank]));
+    const beforeScore = new Map<string, number>(((snap?.entries as any[]) ?? []).filter((x) => typeof x.score === 'number').map((x) => [x.entityId, x.score]));
 
     const mineIds = await this.mine(user.id, q.type, q.sportCode);
     const mkEntry = async ({ e, rank }: { e: Entity; rank: number }) => ({
-      rank, rankChange: before.has(e.id) ? before.get(e.id)! - rank : 0, entityId: e.id, displayName: e.name, initials: e.initials,
+      rank, rankChange: before.has(e.id) ? before.get(e.id)! - rank : 0,
+      ratingChange: (q.type === 'PROGRESS' || q.type === 'PLAYER') && beforeScore.has(e.id) && typeof e.score === 'number' ? Math.round((e.score - beforeScore.get(e.id)!) * 100) / 100 : null, entityId: e.id, displayName: e.name, initials: e.initials,
       avatarUrl: e.avatarKey ? await this.storage.presignGet(e.avatarKey) : null, subtitle: e.subtitle, score: e.score, isPrivate: e.isPrivate, isMe: mineIds.has(e.id),
     });
     const offset = page.cursor?.o ? Number(page.cursor.o) : 0;

@@ -41,10 +41,15 @@ export class PlayerSummaryService {
     let coach = enrol?.batches.coaches ?? null;
     if (!coach && latest) coach = await this.prisma.coaches.findUnique({ where: { id: latest.coach.id } });
     const value = rating?.rating ?? null;
+    const yearStart = new Date(`${istDateOf(now).slice(0, 4)}-01-01T00:00:00+05:30`);
+    const [progressPrevious, progressMax, sessionsCompletedYtd] = await Promise.all([
+      this.ratings.previousRating(playerId, sportCode), this.ratings.progressMax(),
+      this.prisma.attendance.count({ where: { player_id: playerId, status: 'PRESENT', sessions: { sport_code: sportCode, starts_at: { gte: yearStart, lte: now } } } }),
+    ]);
     const rank = value == null ? null : await this.rank(player, sportCode, value, now);
     const eligibility = { attendedSessions: attended, hasAssessment: hasAssessment > 0 };
     return {
-      sportCode, progressScore: value, progressProvisional: true, progressEligibility: eligibility, progressRank: rank,
+      sportCode, progressScore: value, progressPrevious, progressMax, sessionsCompletedYtd, progressProvisional: true, progressEligibility: eligibility, progressRank: rank,
       // deprecated aliases (D-80), kept for older clients
       rating: value, ratingProvisional: true, ratingEligibility: eligibility, rank,
       attendanceThisMonth: { attended: monthPresent, held: Math.max(monthHeld, monthPresent) },

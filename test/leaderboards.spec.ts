@@ -54,12 +54,13 @@ describe('leaderboards: live boards, privacy, snapshots and rank change (BR-21, 
     expect((await board(a, `type=PROGRESS&sportCode=VOLLEYBALL&scope=STATE&state=${encodeURIComponent((await ctx.prisma.cities.findUniqueOrThrow({ where: { id: city.id } })).state)}`)).body.items).toHaveLength(5);
     expect((await board(a, 'type=PROGRESS&sportCode=VOLLEYBALL&scope=INDIA&limit=1')).body.items).toHaveLength(1);
     // snapshot, then b overtakes a: rankChange compares with the snapshot
-    expect((await board(a, q)).body.items.every((x: any) => x.rankChange === 0)).toBe(true);
+    expect((await board(a, q)).body.items.every((x: any) => x.rankChange === 0 && x.ratingChange === null)).toBe(true); // no snapshot yet (CC-30)
     expect(await ctx.app.get(LeaderboardsService).snapshotAll({ sportCode: 'VOLLEYBALL' })).toBeGreaterThan(0);
     await ctx.prisma.player_ratings.update({ where: { player_id_sport_code: { player_id: b.playerId, sport_code: 'VOLLEYBALL' } }, data: { rating: 1350 } });
     const after = (await board(a, q)).body;
     expect(after.items.map((x: any) => [x.rank, x.rankChange])).toEqual([[1, 0], [2, 1], [3, -1], [4, -1], [5, 0]]);
     expect(after.snapshotAt).not.toBe(r.body.snapshotAt);
+    expect(after.items.map((x: any) => x.ratingChange).sort((p: number, q2: number) => p - q2)).toEqual([0, 0, 0, 0, 100]); // only b moved: 1250 to 1350 since the snapshot
     // PLAYER (match-based, Phase 2): no rated matches for volleyball yet, so the board is empty and no longer comingSoon
     const pl = await board(a, 'type=PLAYER&sportCode=VOLLEYBALL&scope=INDIA');
     expect(pl.status).toBe(200); expect(pl.body).toMatchObject({ type: 'PLAYER', items: [], me: null }); expect(pl.body.comingSoon).toBeUndefined();
