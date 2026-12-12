@@ -191,6 +191,7 @@ describe('Phase 2 friendly matches: setup, scoring, undo, commentary, confirm, r
     await ctx.http().post(`${S}/matches/${id}/confirm`).set(b.auth).expect(409);
     const career = await ctx.http().get(`${S}/players/${a.playerId}/career?sportCode=BADMINTON`).set(b.auth).expect(200);
     expectContract(career, '/players/{id}/career', 'get');
+    expect(career.body.userId).toBe(a.userId); // adult own profile: Follow target (CC-27)
     expect(career.body).toMatchObject({ rating: 1025, provisional: true, ratedMatches: 1, matches: 1, wins: 1, losses: 0, winRate: 1, pointsFor: 11, pointsAgainst: 0, gamesFor: 1, ranks: { city: null, state: null, india: null } });
     expect(career.body.perMatch).toEqual({ smashes: 4, unforcedErrors: 0, serviceFaults: 0 });
     const form = await ctx.http().get(`${S}/players/${b.playerId}/form?sportCode=BADMINTON`).set(a.auth).expect(200);
@@ -254,8 +255,12 @@ describe('Phase 2 friendly matches: setup, scoring, undo, commentary, confirm, r
     const mineE = board.body.items.find((e: any) => e.entityId === a.playerId); const theirs = board.body.items.find((e: any) => e.entityId === b.playerId);
     expect(mineE).toMatchObject({ isMe: true, displayName: 'Arun K.' }); expect(theirs.rank).toBeGreaterThan(mineE.rank); expect(mineE.score).toBeGreaterThan(1050);
     expect(board.body.me.entityId).toBe(a.playerId);
-    const city1 = await ctx.http().get(`${S}/leaderboards?type=PLAYER&sportCode=BADMINTON&scope=CITY&cityId=${city.id}&gender=FEMALE`).set(a.auth).expect(200);
-    const ids = city1.body.items.map((e: any) => e.entityId); expect(ids).toContain(b.playerId); expect(ids).not.toContain(a.playerId); // gender filter
+    const ids: string[] = []; let lc: string | null = null; // the shared test DB accumulates rated women across runs: page through
+    do {
+      const pg: any = await ctx.http().get(`${S}/leaderboards?type=PLAYER&sportCode=BADMINTON&scope=CITY&cityId=${city.id}&gender=FEMALE${lc ? `&cursor=${lc}` : ''}`).set(a.auth).expect(200);
+      ids.push(...pg.body.items.map((e: any) => e.entityId)); lc = pg.body.nextCursor;
+    } while (lc);
+     expect(ids).toContain(b.playerId); expect(ids).not.toContain(a.playerId); // gender filter
     const career = await ctx.http().get(`${S}/players/${a.playerId}/career?sportCode=BADMINTON`).set(a.auth).expect(200);
     expect(career.body.ratedMatches).toBe(5);
     expect(career.body.ranks.india).toMatchObject({ rank: mineE.rank }); expect(career.body.ranks.city.label).toBe(city.name); expect(career.body.ranks.state.label).toBe(city.state);

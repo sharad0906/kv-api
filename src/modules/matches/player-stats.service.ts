@@ -52,6 +52,7 @@ export class PlayerStatsService {
     const city = p.cities ?? p.users.cities ?? null;
     return {
       playerId: id, sportCode: q.sportCode, displayName: label.displayName,
+      userId: p.is_self && ageOn(dateStr(p.dob), this.clock.now()) >= 18 ? p.owner_user_id : null,
       rating: c && c.rated_matches > 0 ? Math.round(c.rating) : null, provisional: (c?.rated_matches ?? 0) < PROVISIONAL_MATCHES, ratedMatches: c?.rated_matches ?? 0,
       matches, wins: c?.wins ?? 0, losses: c?.losses ?? 0, winRate: matches ? Math.round(((c?.wins ?? 0) / matches) * 1000) / 1000 : 0,
       gamesFor: c?.games_for ?? 0, gamesAgainst: c?.games_against ?? 0, pointsFor: c?.points_for ?? 0, pointsAgainst: c?.points_against ?? 0,

@@ -136,9 +136,11 @@ describe('Phase 2 tournaments (P2-B) and selector (P2-C)', () => {
     await ctx.http().post(`${S}/matches/${m.id}/confirm`).set(b.auth).expect(200);
     const found = await ctx.http().get(`${S}/selector/players?sportCode=BADMINTON&gender=FEMALE&minMatches=1&limit=50`).set(sel.auth).expect(200);
     expectContract(found, '/selector/players', 'get');
-    const mine = found.body.items.find((x: any) => x.playerId === b.playerId);
+    const allFound: any[] = []; let fc: string | null = null; // the shared test DB accumulates rated women across suites: page through
+    do { const pg: any = await ctx.http().get(`${S}/selector/players?sportCode=BADMINTON&gender=FEMALE&minMatches=1&limit=50${fc ? `&cursor=${fc}` : ''}`).set(sel.auth).expect(200); allFound.push(...pg.body.items); fc = pg.body.nextCursor; } while (fc);
+    const mine = allFound.find((x: any) => x.playerId === b.playerId);
     expect(mine).toMatchObject({ gender: 'FEMALE', rating: 975, matches: 1, winRate: 0, form: ['L'], contactStatus: 'NONE', displayName: 'Loser K.' });
-    expect(found.body.items.find((x: any) => x.playerId === a.playerId)).toBeUndefined();
+    expect(allFound.find((x: any) => x.playerId === a.playerId)).toBeUndefined();
     const hiIds: string[] = []; let cur: string | null = null; // the test DB accumulates 1-0 winners across suites: page through
     do {
       const pg: any = await ctx.http().get(`${S}/selector/players?sportCode=BADMINTON&minRating=1020&minWinRate=1&limit=50${cur ? `&cursor=${cur}` : ''}`).set(sel.auth).expect(200);
