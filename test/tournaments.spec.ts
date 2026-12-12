@@ -138,8 +138,12 @@ describe('Phase 2 tournaments (P2-B) and selector (P2-C)', () => {
     const mine = found.body.items.find((x: any) => x.playerId === b.playerId);
     expect(mine).toMatchObject({ gender: 'FEMALE', rating: 975, matches: 1, winRate: 0, form: ['L'], contactStatus: 'NONE', displayName: 'Loser K.' });
     expect(found.body.items.find((x: any) => x.playerId === a.playerId)).toBeUndefined();
-    const hi = await ctx.http().get(`${S}/selector/players?sportCode=BADMINTON&minRating=1020&minWinRate=1&limit=50`).set(sel.auth).expect(200);
-    expect(hi.body.items.map((x: any) => x.playerId)).toContain(a.playerId); expect(hi.body.items.map((x: any) => x.playerId)).not.toContain(b.playerId);
+    const hiIds: string[] = []; let cur: string | null = null; // the test DB accumulates 1-0 winners across suites: page through
+    do {
+      const pg: any = await ctx.http().get(`${S}/selector/players?sportCode=BADMINTON&minRating=1020&minWinRate=1&limit=50${cur ? `&cursor=${cur}` : ''}`).set(sel.auth).expect(200);
+      hiIds.push(...pg.body.items.map((x: any) => x.playerId)); cur = pg.body.nextCursor;
+    } while (cur);
+    expect(hiIds).toContain(a.playerId); expect(hiIds).not.toContain(b.playerId);
     // shortlists: private notes, owner only
     const l = await ctx.http().post(`${S}/selector/shortlists`).set(sel.auth).send({ name: 'U19 trials', note: 'camp in May' }).expect(201);
     expectContract(l, '/selector/shortlists', 'post');

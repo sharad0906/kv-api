@@ -101,7 +101,7 @@ export class RalliesService {
       if (info.gameEnded) lines.push(momentLine('GAME_END', tone, seed, { side: info.gameWinner!, g: gameNo, score: sc, games }));
       if (info.matchEnded) lines.push(momentLine('MATCH_END', tone, seed, { side: next.winner!, games }));
       let cseq = (await tx.commentary_lines.aggregate({ where: { match_id: id }, _max: { seq: true } }))._max.seq ?? 0;
-      await tx.commentary_lines.createMany({ data: lines.map((l) => ({ id: newId(), match_id: id, rally_id: rallyId, seq: ++cseq, kind: l.kind, tone: l.tone, text_en: l.en, text_hi: l.hi, created_at: now })) });
+      if (m.scoring_mode !== 'QUICK') await tx.commentary_lines.createMany({ data: lines.map((l) => ({ id: newId(), match_id: id, rally_id: rallyId, seq: ++cseq, kind: l.kind, tone: l.tone, text_en: l.en, text_hi: l.hi, created_at: now })) });
       await this.sync(tx, m, [...rallies, rally]);
       return this.view.liveDto(await this.view.load(id, tx), tx);
     });

@@ -1049,6 +1049,7 @@ model matches {
   status                                                     String                @default("SCHEDULED")
   created_by_user_id                                         String                @db.Uuid
   scorer_user_id                                             String?               @db.Uuid
+  scoring_mode                                               String                @default("DETAILED")
   court                                                      String?
   scheduled_at                                               DateTime?             @db.Timestamptz(6)
   started_at                                                 DateTime?             @db.Timestamptz(6)

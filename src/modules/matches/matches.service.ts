@@ -25,12 +25,14 @@ const createSchema = z.object({
   myPlayerId: z.string().uuid().optional(), players: z.array(slotInput).max(3),
   scorerMode: z.enum(['SELF', 'USER']).default('SELF'), scorerUserId: z.string().uuid().optional(),
   court: z.string().trim().max(40).optional(), scheduledAt: z.string().datetime().optional(),
+  scoringMode: z.enum(['QUICK', 'DETAILED']).optional(),
 });
 const patchSchema = z.object({
   format: z.enum(['SINGLE_GAME', 'BEST_OF_3', 'BEST_OF_5']).optional(), pointsPerGame: z.union([z.literal(11), z.literal(15), z.literal(21)]).optional(),
   deuce: z.boolean().optional(), funCommentary: z.boolean().optional(), locale: z.enum(['en', 'hi']).optional(),
   scorerMode: z.enum(['SELF', 'USER']).optional(), scorerUserId: z.string().uuid().optional(),
   court: z.string().trim().max(40).nullable().optional(), scheduledAt: z.string().datetime().nullable().optional(),
+  scoringMode: z.enum(['QUICK', 'DETAILED']).optional(),
 });
 const inviteSchema = z.object({
   sideNo: z.union([z.literal(1), z.literal(2)]), slotNo: z.union([z.literal(1), z.literal(2)]).optional(), playerId: z.string().uuid().optional(),
@@ -105,7 +107,7 @@ export class MatchesService {
     const id = newId();
     await this.prisma.$transaction(async (tx) => {
       await tx.matches.create({ data: {
-        id, kind: 'FRIENDLY', sport_code: b.sportCode, category: b.category, status: 'SCHEDULED', created_by_user_id: user.id, scorer_user_id: scorerUserId, court: b.court ?? null,
+        id, kind: 'FRIENDLY', scoring_mode: b.scoringMode ?? (scorerUserId ? 'DETAILED' : 'QUICK'), sport_code: b.sportCode, category: b.category, status: 'SCHEDULED', created_by_user_id: user.id, scorer_user_id: scorerUserId, court: b.court ?? null,
         scheduled_at: b.scheduledAt ? new Date(b.scheduledAt) : null, format: b.format, points_per_game: b.pointsPerGame, deuce_enabled: b.deuce, fun_commentary: b.funCommentary, locale: b.locale,
       } });
       await tx.match_sides.createMany({ data: [{ match_id: id, side_no: 1 }, { match_id: id, side_no: 2 }] });
@@ -163,6 +165,16 @@ export class MatchesService {
     const b = parse(patchSchema, raw);
     const m = await this.view.load(id);
     if (m.created_by_user_id !== user.id && !this.view.isAdmin(user.roles)) throw new AppError('FORBIDDEN', 'Only the organiser can change settings', 403);
+    if (b.scoringMode) {
+      if (b.scoringMode === 'QUICK' && m.scoring_mode === 'DETAILED') throw new AppError('CONFLICT', 'A match cannot switch back to quick scoring', 409);
+      if (!['SCHEDULED', 'LIVE'].includes(m.status)) throw new AppError('CONFLICT', 'The match is over', 409);
+      if (m.status === 'LIVE' && Object.keys(b).some((k) => k !== 'scoringMode')) throw new AppError('CONFLICT', 'Only the scoring mode can change during a match', 409);
+      if (m.status === 'LIVE' && !this.view.canScore(m, user.id) && m.created_by_user_id !== user.id && !this.view.isAdmin(user.roles)) throw new AppError('FORBIDDEN', 'Only the scorer can change the scoring mode', 403);
+      if (m.status === 'LIVE') {
+        await this.prisma.matches.update({ where: { id }, data: { scoring_mode: b.scoringMode, updated_at: this.clock.now() } });
+        return this.view.dto(await this.view.load(id), user.id, user.roles);
+      }
+    }
     if (m.status !== 'SCHEDULED') throw new AppError('CONFLICT', 'Settings can only change before the match starts', 409);
     if (m.kind === 'TOURNAMENT' && (b.format || b.pointsPerGame || b.deuce !== undefined)) throw new AppError('CONFLICT', 'Tournament rules are set by the category', 409);
     const data: any = {};
@@ -170,6 +182,7 @@ export class MatchesService {
     if (b.deuce !== undefined) data.deuce_enabled = b.deuce; if (b.funCommentary !== undefined) data.fun_commentary = b.funCommentary;
     if (b.locale) data.locale = b.locale; if (b.court !== undefined) data.court = b.court;
     if (b.scheduledAt !== undefined) data.scheduled_at = b.scheduledAt ? new Date(b.scheduledAt) : null;
+    if (b.scoringMode) data.scoring_mode = b.scoringMode;
     if (b.scorerMode === 'SELF') data.scorer_user_id = null;
     if (b.scorerMode === 'USER' || (!b.scorerMode && b.scorerUserId)) {
       if (!b.scorerUserId) throw new AppError('VALIDATION_FAILED', 'scorerUserId is required', 400, [{ field: 'scorerUserId', message: 'required' }]);
