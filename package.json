@@ -19,7 +19,8 @@
     "seed:ref": "ts-node seed/seed-ref.ts",
     "seed:admin": "ts-node seed/seed-admin.ts",
     "seed:demo": "ts-node seed/seed-demo.ts",
-    "seed:phase2": "ts-node seed/seed-phase2.ts"
+    "seed:phase2": "ts-node seed/seed-phase2.ts",
+    "seed:clean-e2e": "ts-node seed/clean-e2e.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",

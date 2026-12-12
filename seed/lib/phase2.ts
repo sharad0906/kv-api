@@ -226,3 +226,21 @@ export async function seedPersonaDemo(app: INestApplicationContext, log: (m: str
   log('player-only Ravi Menon 9000000010: 3 rated badminton matches');
   return { skipped: false };
 }
+
+/** Keeps the demo's "confirm this result" card alive for Sneha 9000000001 (a SUBMITTED match from Vishnu): journeys confirm it, so the cleaner restores it. */
+export async function ensureAwaitingConfirm(app: INestApplicationContext, log: (m: string) => void = () => undefined) {
+  const prisma = app.get(PrismaService); const matches = app.get(MatchesService); const settle = app.get(SettleService); const rallies = app.get(RalliesService);
+  const as = (id: string): AuthUser => ({ id, roles: ['STUDENT'], sid: 'seed-phase2' });
+  const sneha = await prisma.users.findUnique({ where: { phone_e164: `+91${PHASE2_LOGINS.student}` }, include: { players: { where: { is_self: true } } } });
+  const vishnu = await prisma.users.findUnique({ where: { phone_e164: '+919400000105' }, include: { players: { where: { is_self: true } } } });
+  if (!sneha?.players[0] || !vishnu?.players[0]) { log('awaiting-confirm demo skipped (run seed:phase2 first)'); return { skipped: true }; }
+  const pending = await prisma.matches.count({ where: { status: 'SUBMITTED', match_side_players: { some: { player_id: sneha.players[0].id } } } });
+  if (pending) { log('awaiting-confirm demo already present'); return { skipped: true }; }
+  const m = await matches.create(as(vishnu.id), { sportCode: SPORT, category: 'SINGLES', format: 'BEST_OF_3', pointsPerGame: 21, deuce: true, funCommentary: true, scoringMode: 'DETAILED', visibility: 'PUBLIC', myPlayerId: vishnu.players[0].id, players: [{ playerId: sneha.players[0].id }] });
+  await matches.accept(as(sneha.id), m.id, {});
+  await matches.start(as(vishnu.id), m.id);
+  for (const [a, b] of [[21, 18], [19, 21], [21, 17]] as [number, number][]) for (const w of alt(a, b)) await rallies.add(as(vishnu.id), m.id, { pointWinnerSide: w });
+  await settle.submit(as(vishnu.id), m.id, {});
+  log(`restored: SUBMITTED match ${m.id} waiting for Sneha to confirm`);
+  return { skipped: false, matchId: m.id };
+}

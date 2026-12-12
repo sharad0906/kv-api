@@ -155,6 +155,23 @@ export class SettleService {
     await tx.matches.update({ where: { id: m.id }, data: { status: 'CONFIRMED', confirmed_at: now, rated, updated_at: now } });
     await this.competitions.onMatchConfirmed(tx, m);
     if (!rated) return;
+    await this.rate(tx, m);
+  }
+
+  /** Replays every rated, confirmed match in confirmation order from the start rating (used after demo data is cleaned). */
+  async rebuildRatings() {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.rating_history.deleteMany({});
+      await tx.player_career_stats.deleteMany({});
+      const ms = await tx.matches.findMany({ where: { status: 'CONFIRMED', rated: true }, orderBy: [{ confirmed_at: 'asc' }, { id: 'asc' }] });
+      for (const m of ms) await this.rate(tx, m);
+      await tx.leaderboard_snapshots.deleteMany({});
+    }, { timeout: 120_000 });
+    return this.prisma.player_career_stats.count();
+  }
+
+  private async rate(tx: any, m: any) {
+    const now = m.confirmed_at ?? this.clock.now();
     const stats = await tx.player_match_stats.findMany({ where: { match_id: m.id } });
     const games = await tx.match_games.findMany({ where: { match_id: m.id, winner_side: { not: null } } });
     const side = (n: number) => stats.filter((s: any) => s.side_no === n);

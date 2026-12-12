@@ -4,7 +4,8 @@ import { PrismaClient } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import { adminDatabaseUrl } from './support/env';
 import { seedDemo } from '../seed/lib/demo';
-import { seedPhase2, seedSessionDemo } from '../seed/lib/phase2';
+import { SettleService } from '../src/modules/matches/settle.service';
+import { ensureAwaitingConfirm, seedPhase2, seedSessionDemo } from '../seed/lib/phase2';
 
 /** Whole Phase 2 demo seed against its own throw-away database (after seed:demo). */
 describe('seed:phase2 (P2-D)', () => {
@@ -68,5 +69,17 @@ describe('seed:phase2 (P2-D)', () => {
     expect((await seedPhase2(app)).skipped).toBe(true);
     expect(await prisma.matches.count()).toBe(before);
     expect((await prisma.user_roles.findMany({ where: { user_id: su.id } })).map((r) => r.role)).toEqual(['SELECTOR']); // reseed repairs the demo selector
+  });
+
+  it('cleaner support: rebuildRatings reproduces the ratings; the confirm card is restored after a journey confirms it', async () => {
+    const before = await prisma.player_career_stats.findMany({ orderBy: [{ player_id: 'asc' }, { sport_code: 'asc' }] });
+    await app.get(SettleService).rebuildRatings();
+    const after = await prisma.player_career_stats.findMany({ orderBy: [{ player_id: 'asc' }, { sport_code: 'asc' }] });
+    expect(after.map((c) => [c.player_id, c.matches, c.rated_matches, Math.round(c.rating)])).toEqual(before.map((c) => [c.player_id, c.matches, c.rated_matches, Math.round(c.rating)]));
+    expect((await ensureAwaitingConfirm(app)).skipped).toBe(true);
+    await prisma.matches.updateMany({ where: { status: 'SUBMITTED' }, data: { status: 'CONFIRMED' } });
+    const r: any = await ensureAwaitingConfirm(app);
+    expect(r.skipped).toBe(false);
+    expect((await prisma.matches.findUniqueOrThrow({ where: { id: r.matchId } })).status).toBe('SUBMITTED');
   });
 });
