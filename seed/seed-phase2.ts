@@ -1,0 +1,15 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from '../src/app.module';
+import { PHASE2_LOGINS, seedPhase2 } from './lib/phase2';
+
+/** Phase 2 demo data. Run `seed:demo` first. Idempotent: skips when already seeded. */
+async function main() {
+  const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] });
+  try {
+    const r = await seedPhase2(app, (m) => console.log(m));
+    console.log(JSON.stringify(r));
+    console.log(`phase 2 logins (OTP 123456): Sneha ${PHASE2_LOGINS.student} (badminton rating, confirm card), coach/organiser ${PHASE2_LOGINS.coach}, admin ${PHASE2_LOGINS.admin} (dispute queue), selector ${PHASE2_LOGINS.selector}, scorer ${PHASE2_LOGINS.scorer}`);
+  } finally { await app.close(); }
+}
+main().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });

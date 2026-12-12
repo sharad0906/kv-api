@@ -94,7 +94,7 @@ export class PlayerStatsService {
     const career = ps.length ? await this.prisma.player_career_stats.findMany({ where: { player_id: { in: ps.map((p) => p.id) }, ...(sportCode ? { sport_code: sportCode } : {}) } }) : [];
     return ps.map((p) => {
       const l = this.view.label(p, viewerId, pub); const c = career.find((x) => x.player_id === p.id);
-      return { playerId: p.id, displayName: l.displayName, initials: l.initials, cityName: (p.cities ?? p.users?.cities)?.name ?? null, rating: c && c.rated_matches > 0 ? Math.round(c.rating) : null, avatarUrl: null };
+      return { playerId: p.id, displayName: l.displayName, initials: l.initials, cityName: (p.cities ?? p.users?.cities)?.name ?? null, rating: c && c.rated_matches > 0 ? Math.round(c.rating) : null, avatarUrl: null, userId: p.is_self && ageOn(dateStr(p.dob), this.clock.now()) >= 18 ? p.owner_user_id : null };
     });
   }
 

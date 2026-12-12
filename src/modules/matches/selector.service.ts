@@ -9,6 +9,7 @@ import { AppError } from '../../common/problem';
 import { parse } from '../../common/validation';
 import { bandOf } from '../assessments/summary.service';
 import { dateStr } from '../me/presenters';
+import { NotificationsService } from '../notifications/notifications.service';
 import { MatchViewService } from './match-view.service';
 import { PlayerStatsService } from './player-stats.service';
 
@@ -24,7 +25,7 @@ const addSchema = z.object({ playerId: z.string().uuid(), note: z.string().trim(
 
 @Injectable()
 export class SelectorService {
-  constructor(private readonly prisma: PrismaService, private readonly clock: Clock, private readonly view: MatchViewService, private readonly stats: PlayerStatsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly clock: Clock, private readonly view: MatchViewService, private readonly stats: PlayerStatsService, private readonly notifications: NotificationsService) {}
 
   private dto(p: any) { return { userId: p.user_id, orgName: p.org_name, status: p.status, createdAt: p.created_at.toISOString() }; }
 
@@ -56,12 +57,12 @@ export class SelectorService {
     const pub = await this.view.publicSet(rows.map((r) => r.players.id));
     return { pub, rows: rows.filter((r) => ageOn(dateStr(r.players.dob), this.clock.now()) >= 18 || pub.has(r.players.id)) };
   }
-  private async card(user: AuthUser, r: any, pub: Set<string>) {
+  private async card(user: AuthUser, r: any, pub: Set<string>, contact?: Map<string, string>) {
     const p = r.players; const age = ageOn(dateStr(p.dob), this.clock.now()); const city = p.cities ?? p.users?.cities;
     return {
       playerId: p.id, displayName: this.view.label(p, user.id, pub).displayName, cityName: city?.name ?? null, ageBand: bandOf(age).code, gender: p.gender,
       rating: r.rated_matches > 0 ? Math.round(r.rating) : null, winRate: r.matches ? Math.round((r.wins / r.matches) * 1000) / 1000 : 0, matches: r.matches,
-      form: (await this.stats.formOf(p.id, r.sport_code)).results, contactStatus: 'NONE',
+      form: (await this.stats.formOf(p.id, r.sport_code)).results, contactStatus: (contact ?? (await this.contactMap(user.id, [p.id]))).get(p.id) ?? 'NONE',
     };
   }
 
@@ -78,7 +79,8 @@ export class SelectorService {
       return (!q.cityId || city?.id === q.cityId) && (!q.state || city?.state === q.state) && (!q.ageBand || bandOf(ageOn(dateStr(r.players.dob), this.clock.now())).code === q.ageBand) && (!q.minWinRate || r.wins / r.matches >= q.minWinRate);
     });
     const off = page.cursor?.o ? Number(page.cursor.o) : 0;
-    const items = []; for (const r of filtered.slice(off, off + page.limit)) items.push(await this.card(user, r, pub));
+    const slice = filtered.slice(off, off + page.limit); const contact = await this.contactMap(user.id, slice.map((r) => r.players.id));
+    const items = []; for (const r of slice) items.push(await this.card(user, r, pub, contact));
     return { items, nextCursor: off + page.limit < filtered.length ? Buffer.from(JSON.stringify({ o: off + page.limit })).toString('base64url') : null };
   }
 
@@ -126,5 +128,60 @@ export class SelectorService {
   async removePlayer(user: AuthUser, id: string, playerId: string) {
     await this.mine(user, id);
     await this.prisma.shortlist_players.deleteMany({ where: { shortlist_id: id, player_id: playerId } });
+  }
+
+  // ---------- contact requests ----------
+  private async contactMap(selectorId: string, playerIds: string[]) {
+    const rows = playerIds.length ? await this.prisma.contact_requests.findMany({ where: { selector_user_id: selectorId, player_id: { in: playerIds } } }) : [];
+    return new Map<string, string>(rows.map((r) => [r.player_id, r.status === 'PENDING' ? 'REQUESTED' : r.status]));
+  }
+  private reqDto(r: any, viewer: 'SELECTOR' | 'OWNER', pub: Set<string>, viewerId: string) {
+    const p = r.players; const label = this.view.label(p, viewerId, pub);
+    return {
+      id: r.id, status: r.status, message: r.message, createdAt: r.created_at.toISOString(), decidedAt: r.decided_at?.toISOString() ?? null,
+      player: { playerId: p.id, displayName: label.displayName, initials: label.initials, isMinor: ageOn(dateStr(p.dob), this.clock.now()) < 18 },
+      selector: { userId: r.selector_user_id, orgName: r.users_contact_requests_selector_user_idTousers?.selector_profiles_selector_profiles_user_idTousers?.org_name ?? null },
+      contactPhone: viewer === 'SELECTOR' && r.status === 'ACCEPTED' ? p.users.phone_e164 : null,
+    };
+  }
+  private readonly reqInclude = { players: { include: { users: true } }, users_contact_requests_selector_user_idTousers: { include: { selector_profiles_selector_profiles_user_idTousers: true } } };
+
+  async requestContact(user: AuthUser, raw: unknown) {
+    const b = parse(z.object({ playerId: z.string().uuid(), message: z.string().trim().max(300).optional() }), raw);
+    const p = await this.prisma.players.findFirst({ where: { id: b.playerId, deleted_at: null } });
+    const pub = p ? await this.view.publicSet([p.id]) : new Set<string>();
+    if (!p || (ageOn(dateStr(p.dob), this.clock.now()) < 18 && !pub.has(p.id))) throw new AppError('NOT_FOUND', 'Player not found', 404);
+    const ex = await this.prisma.contact_requests.findUnique({ where: { selector_user_id_player_id: { selector_user_id: user.id, player_id: p.id } } });
+    if (ex && ex.status !== 'DECLINED') throw new AppError('CONFLICT', `You already have a ${ex.status} request for this player`, 409);
+    const r = await this.prisma.contact_requests.upsert({
+      where: { selector_user_id_player_id: { selector_user_id: user.id, player_id: p.id } }, update: { status: 'PENDING', message: b.message ?? null, decided_at: null, decided_by: null, created_at: this.clock.now() },
+      create: { id: newId(), selector_user_id: user.id, player_id: p.id, message: b.message ?? null }, include: this.reqInclude,
+    });
+    await this.notifications.notify({ userId: p.owner_user_id, event: 'CONTACT_REQUEST', title: 'A selector wants to contact you', body: 'Open the request to accept or decline. Nothing is shared until you accept.', deepLink: 'whistleup://contact-requests', dedupeKey: `CR:${r.id}:${this.clock.now().getTime()}` }).catch(() => undefined);
+    return this.reqDto(r, 'SELECTOR', pub, user.id);
+  }
+  async myRequests(user: AuthUser) {
+    const rs = await this.prisma.contact_requests.findMany({ where: { selector_user_id: user.id }, include: this.reqInclude, orderBy: { created_at: 'desc' } });
+    const pub = await this.view.publicSet(rs.map((r) => r.player_id));
+    return rs.map((r) => this.reqDto(r, 'SELECTOR', pub, user.id));
+  }
+  /** requests for the caller's players (a parent sees their children's) */
+  async inbox(user: AuthUser, status?: string) {
+    const rs = await this.prisma.contact_requests.findMany({ where: { players: { owner_user_id: user.id }, ...(status ? { status } : {}) }, include: this.reqInclude, orderBy: { created_at: 'desc' } });
+    return rs.map((r) => this.reqDto(r, 'OWNER', new Set(), user.id));
+  }
+  async respond(user: AuthUser, id: string, raw: unknown) {
+    const b = parse(z.object({ accept: z.boolean() }), raw);
+    const r = await this.prisma.contact_requests.findFirst({ where: { id, players: { owner_user_id: user.id } }, include: this.reqInclude });
+    if (!r) throw new AppError('NOT_FOUND', 'Request not found', 404);
+    if (r.status !== 'PENDING') throw new AppError('CONFLICT', `The request was already ${r.status}`, 409);
+    const minor = ageOn(dateStr(r.players.dob), this.clock.now()) < 18;
+    if (b.accept && minor) { // parent consent for a minor
+      const c = await this.prisma.consents.findFirst({ where: { player_id: r.player_id, type: 'DATA_PROCESSING', parent_user_id: user.id }, orderBy: { created_at: 'desc' } });
+      if (!c?.granted) throw new AppError('CONSENT_REQUIRED', 'Parent consent is needed before a selector can contact a minor', 422);
+    }
+    const u = await this.prisma.contact_requests.update({ where: { id }, data: { status: b.accept ? 'ACCEPTED' : 'DECLINED', decided_by: user.id, decided_at: this.clock.now() }, include: this.reqInclude });
+    await this.notifications.notify({ userId: r.selector_user_id, event: 'CONTACT_RESPONSE', title: b.accept ? 'Contact request accepted' : 'Contact request declined', body: b.accept ? 'You can now see the contact number.' : 'The player declined your request.', deepLink: 'whistleup://selector/requests', dedupeKey: `CRR:${id}` }).catch(() => undefined);
+    return this.reqDto(u, 'OWNER', new Set(), user.id);
   }
 }

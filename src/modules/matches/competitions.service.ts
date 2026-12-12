@@ -136,7 +136,7 @@ export class CompetitionsService {
     const pub = await this.view.publicSet(ps.map((p: any) => p.id));
     return {
       id: e.id, category: e.category, status: e.status, seed: e.seed,
-      players: ps.map((p: any) => { const l = this.view.label(p, user.id, pub); return { playerId: p.id, displayName: l.displayName, initials: l.initials, cityName: p.cities?.name ?? null, rating: null, avatarUrl: null }; }),
+      players: ps.map((p: any) => { const l = this.view.label(p, user.id, pub); return { playerId: p.id, displayName: l.displayName, initials: l.initials, cityName: p.cities?.name ?? null, rating: null, avatarUrl: null, userId: p.is_self && !this.isMinor(p) ? p.owner_user_id : null }; }),
     };
   }
   private readonly entryInclude = { competition_entry_players: { ...SLOT_ORDER, include: { players: { include: { cities: true } } } } };

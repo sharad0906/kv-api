@@ -1,0 +1,58 @@
+import { execSync } from 'child_process';
+import { Client } from 'pg';
+import { PrismaClient } from '@prisma/client';
+import { Test } from '@nestjs/testing';
+import { adminDatabaseUrl } from './support/env';
+import { seedDemo } from '../seed/lib/demo';
+import { seedPhase2 } from '../seed/lib/phase2';
+
+/** Whole Phase 2 demo seed against its own throw-away database (after seed:demo). */
+describe('seed:phase2 (P2-D)', () => {
+  const DB = 'khelveer_phase2_test';
+  const url = (() => { const u = new URL(adminDatabaseUrl()); u.pathname = `/${DB}`; return u.toString(); })();
+  let app: any; let prisma: PrismaClient; let first: any; const saved = process.env.DATABASE_URL;
+  jest.setTimeout(420_000);
+
+  beforeAll(async () => {
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect();
+    await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
+    await admin.query(`CREATE DATABASE ${DB}`);
+    await admin.end();
+    execSync('npx prisma migrate deploy', { stdio: 'pipe', env: { ...process.env, DATABASE_URL: url }, cwd: process.cwd() });
+    prisma = new PrismaClient({ datasourceUrl: url });
+    await seedDemo(prisma);
+    process.env.DATABASE_URL = url;
+    const { AppModule } = await import('../src/app.module');
+    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = mod.createNestApplication(); await app.init();
+    first = await seedPhase2(app);
+  });
+  afterAll(async () => {
+    await app?.close(); await prisma.$disconnect(); process.env.DATABASE_URL = saved;
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect(); await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`); await admin.end();
+  });
+
+  it('builds the scenarios, gives Sneha a rating, and is idempotent', async () => {
+    expect(first.skipped).toBe(false);
+    const status = async (id: string) => (await prisma.matches.findUniqueOrThrow({ where: { id } })).status;
+    expect(await status(first.live)).toBe('LIVE'); expect(await status(first.awaiting)).toBe('SUBMITTED'); expect(await status(first.disputed)).toBe('DISPUTED');
+    expect(await prisma.commentary_lines.count({ where: { match_id: first.live } })).toBeGreaterThan(20);
+    const sneha = await prisma.players.findFirstOrThrow({ where: { is_self: true, users: { phone_e164: '+919000000001' } } });
+    const c = await prisma.player_career_stats.findUniqueOrThrow({ where: { player_id_sport_code: { player_id: sneha.id, sport_code: 'BADMINTON' } } });
+    expect(c.rated_matches).toBeGreaterThanOrEqual(7);
+    const awaitingSides = await prisma.match_side_players.findMany({ where: { match_id: first.awaiting } });
+    expect(awaitingSides.some((s) => s.player_id === sneha.id)).toBe(true);
+    expect((await prisma.competitions.findUniqueOrThrow({ where: { id: first.openTournament } })).status).toBe('ENTRIES_OPEN');
+    expect(await prisma.competition_entries.count({ where: { competition_id: first.openTournament, status: 'CONFIRMED' } })).toBe(5);
+    expect(await prisma.competition_entries.count({ where: { competition_id: first.openTournament, status: 'PENDING_PARTNER' } })).toBe(1);
+    const ko = await prisma.matches.findMany({ where: { competition_id: first.knockout }, orderBy: { position: 'asc' }, include: { fixtures_rounds: true } });
+    expect(ko.map((m) => m.status).sort()).toEqual(['CONFIRMED', 'SCHEDULED', 'SCHEDULED']);
+    expect(await prisma.user_roles.count({ where: { role: 'SELECTOR', users: { phone_e164: '+919000000007' } } })).toBe(1);
+    expect(await prisma.contact_requests.count({ where: { player_id: sneha.id, status: 'PENDING' } })).toBe(1);
+    const before = await prisma.matches.count();
+    expect((await seedPhase2(app)).skipped).toBe(true);
+    expect(await prisma.matches.count()).toBe(before);
+  });
+});

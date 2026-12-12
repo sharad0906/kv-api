@@ -35,4 +35,9 @@ export class CompetitionsController {
   @Get('selector/shortlists/:id/players') @Roles('SELECTOR') listPlayers(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.selector.listPlayers(u, id); }
   @Post('selector/shortlists/:id/players') @Roles('SELECTOR') @HttpCode(201) addPlayer(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.selector.addPlayer(u, id, b); }
   @Delete('selector/shortlists/:id/players') @Roles('SELECTOR') @HttpCode(204) async rmPlayer(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query('playerId', uuid()) pid: string) { await this.selector.removePlayer(u, id, pid); }
+
+  @Post('selector/contact-requests') @Roles('SELECTOR') @HttpCode(201) requestContact(@CurrentUser() u: AuthUser, @Body() b: unknown) { return this.selector.requestContact(u, b); }
+  @Get('selector/contact-requests') @Roles('SELECTOR') myRequests(@CurrentUser() u: AuthUser) { return this.selector.myRequests(u); }
+  @Get('me/contact-requests') inbox(@CurrentUser() u: AuthUser, @Query('status') s?: string) { return this.selector.inbox(u, s); }
+  @Post('contact-requests/:id/respond') @HttpCode(200) respond(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.selector.respond(u, id, b); }
 }
