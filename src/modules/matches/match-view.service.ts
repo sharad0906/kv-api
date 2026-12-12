@@ -110,6 +110,7 @@ export class MatchViewService {
     const pu = m.pending_scorer_user_id ? await this.prisma.users.findUnique({ where: { id: m.pending_scorer_user_id } }) : null;
     const pendingScorer = pu ? { userId: pu.id, displayName: nameOf(pu) } : null;
     const live = ['SCHEDULED', 'LIVE'].includes(m.status);
+    const ready = m.match_side_players.length === (m.category === 'SINGLES' ? 2 : 4) && m.match_side_players.every((s: any) => s.status === 'ACCEPTED' && s.parent_approval !== 'PENDING' && s.parent_approval !== 'DECLINED');
     return {
       id: m.id, kind: m.kind, competitionId: m.competition_id, sessionId: m.session_id, queuePos: m.queue_pos, pendingScorer, sportCode: m.sport_code, category: m.category, status: m.status, format: m.format, pointsPerGame: m.points_per_game,
       deuce: m.deuce_enabled, funCommentary: m.fun_commentary, commentaryTone: effectiveTone(m.fun_commentary, this.anyMinor(m)), locale: m.locale, court: m.court,
@@ -119,13 +120,14 @@ export class MatchViewService {
       games: m.match_games.map((g: any) => ({ gameNo: g.game_no, side1: g.side1_points, side2: g.side2_points, winnerSide: g.winner_side })),
       gamesWon: { side1: sides(1)?.games_won ?? 0, side2: sides(2)?.games_won ?? 0 },
       winnerSide: m.winner_side, resultReason: m.result_reason, resultNote: m.result_note, rated: m.rated,
-      ready: m.match_side_players.length === (m.category === 'SINGLES' ? 2 : 4) && m.match_side_players.every((s: any) => s.status === 'ACCEPTED' && s.parent_approval !== 'PENDING' && s.parent_approval !== 'DECLINED'),
+      ready,
       playerOfMatch: pom?.players ? { playerId: pom.player_id, displayName: this.label(pom.players, viewerId, pub).displayName } : null,
       deadlineAt: m.status === 'SUBMITTED' && m.submitted_at ? new Date(m.submitted_at.getTime() + DEADLINE_MS).toISOString() : null,
       disputeReason: m.dispute_reason,
       ...(ratingDeltas ? { ratingDeltas } : {}),
       me: {
         playerIds: mine.map((s: any) => s.player_id), sideNo: mySides.length === 1 ? mySides[0] : null, isCreator: creator, isScorer: m.scorer_user_id === viewerId, canScore,
+        canStart: m.status === 'SCHEDULED' && this.canScore(m, viewerId) && ready,
         canSubmit: canScore || (m.status === 'SCHEDULED' && this.canScore(m, viewerId)), canConfirm, canNominateScorer: live && (this.canScore(m, viewerId) || creator), isPendingScorer: live && m.pending_scorer_user_id === viewerId,
         needsMyAction: canConfirm || pendingInvite || canResolve || (live && m.pending_scorer_user_id === viewerId),
       },

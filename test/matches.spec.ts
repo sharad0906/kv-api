@@ -37,12 +37,16 @@ describe('Phase 2 friendly matches: setup, scoring, undo, commentary, confirm, r
     expect(res.body).toMatchObject({ status: 'SCHEDULED', kind: 'FRIENDLY', format: 'SINGLE_GAME', pointsPerGame: 11, deuce: true, funCommentary: true, commentaryTone: 'FUN', ready: false });
     expect(res.body.slots.map((s: any) => s.status)).toEqual(['ACCEPTED', 'INVITED']);
     const id = res.body.id;
+    expect(res.body.me.canStart).toBe(false); // not ready yet
     expectProblem(await ctx.http().post(`${S}/matches/${id}/start`).set(a.auth), 409, 'CONFLICT');
     const mine = await ctx.http().get(`${S}/matches?needsMyAction=true`).set(b.auth).expect(200);
     expectContract(mine, '/matches', 'get'); expect(mine.body.items.map((m: any) => m.id)).toContain(id);
     expectProblem(await ctx.http().post(`${S}/matches/${id}/invites/accept`).set((await mk()).auth).send({}), 404, 'NOT_FOUND');
     const acc = await ctx.http().post(`${S}/matches/${id}/invites/accept`).set(b.auth).send({}).expect(200);
     expectContract(acc, '/matches/{id}/invites/accept', 'post'); expect(acc.body.ready).toBe(true);
+    expect(acc.body.me.canStart).toBe(true); // self-scored: the accepting player may start too
+    expect((await ctx.http().get(`${S}/matches/${id}`).set(a.auth).expect(200)).body.me).toMatchObject({ canStart: true, canScore: false });
+    expect((await ctx.http().get(`${S}/matches/${id}`).set((await mk()).auth)).status).toBe(404);
     expectProblem(await ctx.http().patch(`${S}/matches/${id}`).set(b.auth).send({ deuce: false }), 403, 'FORBIDDEN');
     const p = await ctx.http().patch(`${S}/matches/${id}`).set(a.auth).send({ deuce: false, funCommentary: false, pointsPerGame: 15 }).expect(200);
     expect(p.body).toMatchObject({ deuce: false, pointsPerGame: 15, commentaryTone: 'NEUTRAL' });
