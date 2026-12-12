@@ -171,9 +171,11 @@ export class MeService {
     const { sportCodes } = parse(sportsSchema, body);
     const codes = [...new Set(sportCodes)];
     await this.validateSports(codes);
+    // additive (never removes a sport that has players or history); also adds the sports to the caller's own player
+    const self = await this.prisma.players.findFirst({ where: { owner_user_id: userId, is_self: true, deleted_at: null }, select: { id: true } });
     await this.prisma.$transaction([
-      this.prisma.user_sports.deleteMany({ where: { user_id: userId } }),
-      this.prisma.user_sports.createMany({ data: codes.map((c) => ({ user_id: userId, sport_code: c })) }),
+      this.prisma.user_sports.createMany({ data: codes.map((c) => ({ user_id: userId, sport_code: c })), skipDuplicates: true }),
+      ...(self ? [this.prisma.player_sports.createMany({ data: codes.map((c) => ({ player_id: self.id, sport_code: c })), skipDuplicates: true })] : []),
     ]);
   }
 

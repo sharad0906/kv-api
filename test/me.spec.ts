@@ -77,14 +77,14 @@ describe('me (US-AUTH-02, US-SPORT-01)', () => {
     await ctx.http().get('/v1/me').set(s.auth).set('X-Active-Role', 'COACH').expect(200);
   });
 
-  it('PUT /me/sports replaces the selection, validates codes', async () => {
+  it('PUT /me/sports adds to the selection (CC-12), validates codes', async () => {
     const s = await login(ctx);
     await ctx.http().put('/v1/me/sports').set(s.auth).send({ sportCodes: ['VOLLEYBALL', 'CRICKET'] }).expect(204);
     let me = await ctx.http().get('/v1/me').set(s.auth).expect(200);
     expect(me.body.sportCodes.sort()).toEqual(['CRICKET', 'VOLLEYBALL']);
     await ctx.http().put('/v1/me/sports').set(s.auth).send({ sportCodes: ['TENNIS'] }).expect(204);
     me = await ctx.http().get('/v1/me').set(s.auth).expect(200);
-    expect(me.body.sportCodes).toEqual(['TENNIS']);
+    expect(me.body.sportCodes.sort()).toEqual(['CRICKET', 'TENNIS', 'VOLLEYBALL']);
     expectProblem(await ctx.http().put('/v1/me/sports').set(s.auth).send({ sportCodes: ['QUIDDITCH'] }), 422, 'VALIDATION_FAILED');
     expectProblem(await ctx.http().put('/v1/me/sports').set(s.auth).send({ sportCodes: [] }), 400, 'VALIDATION_FAILED');
   });
