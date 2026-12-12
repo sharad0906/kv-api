@@ -7,24 +7,37 @@ import { buildPage, PageParams } from '../../common/pagination';
 import { PrismaService } from '../../common/prisma.service';
 import { AppError } from '../../common/problem';
 import { parse } from '../../common/validation';
-import { effectiveTone, Line, momentLine, rallyLine } from '../../domain/commentary';
+import { effectiveTone, Landing, LANDINGS, Line, momentLine, rallyLine } from '../../domain/commentary';
 import { applyPoint, derivePointWinner, gamePointSide, isDeuce, matchPointSide, other, replay, serverOf, Side } from '../../domain/match-rules';
 import { MatchViewService } from './match-view.service';
 
+const LAND = z.enum(LANDINGS);
 const SHOTS = ['SMASH', 'CLEAR', 'DROP', 'NET', 'DRIVE', 'LIFT', 'SERVE'] as const;
 const RESULTS = ['WINNER', 'UNFORCED_ERROR', 'FORCED_ERROR', 'SERVICE_FAULT'] as const;
 const createSchema = z.object({
   pointWinnerSide: z.union([z.literal(1), z.literal(2)]).optional(), lastHitterPlayerId: z.string().uuid().optional(), result: z.enum(RESULTS).optional(),
-  shotType: z.enum(SHOTS).optional(), zoneRow: z.enum(['FRONT', 'MID', 'BACK']).optional(), zoneCol: z.enum(['LEFT', 'CENTRE', 'RIGHT']).optional(),
+  shotType: z.enum(SHOTS).optional(), zoneRow: z.enum(['FRONT', 'MID', 'BACK']).optional(), zoneCol: z.enum(['LEFT', 'CENTRE', 'RIGHT']).optional(), landing: LAND.optional(),
 });
 const patchSchema = z.object({
   lastHitterPlayerId: z.string().uuid().nullable().optional(), result: z.enum(RESULTS).nullable().optional(), shotType: z.enum(SHOTS).nullable().optional(),
-  zoneRow: z.enum(['FRONT', 'MID', 'BACK']).nullable().optional(), zoneCol: z.enum(['LEFT', 'CENTRE', 'RIGHT']).nullable().optional(),
+  zoneRow: z.enum(['FRONT', 'MID', 'BACK']).nullable().optional(), zoneCol: z.enum(['LEFT', 'CENTRE', 'RIGHT']).nullable().optional(), landing: LAND.nullable().optional(),
 });
 const feedSchema = z.object({ after: z.coerce.number().int().min(0).default(0), locale: z.enum(['en', 'hi']).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) });
 const MAX_UNDO = 20;
+const bad = (field: string, message: string) => new AppError('VALIDATION_FAILED', message, 400, [{ field, message }]);
+/** D-94: a landing outside the grid is always an error. Returns the (possibly implied) result. */
+function checkLanding(landing: Landing | null | undefined, result: string | null | undefined, row: unknown, col: unknown): string | null | undefined {
+  if (!landing) return result;
+  if (row || col) throw bad('landing', 'landing cannot be combined with zoneRow/zoneCol');
+  if (landing === 'SHORT_SERVE') {
+    if (result && result !== 'SERVICE_FAULT') throw bad('result', 'SHORT_SERVE is a SERVICE_FAULT');
+    return 'SERVICE_FAULT';
+  }
+  if (result === 'WINNER') throw bad('result', `${landing} cannot be a winner: it is an error`);
+  return result ?? 'UNFORCED_ERROR';
+}
 
-const snap = (r: any) => ({ gameNo: r.game_no, seq: r.seq, serverPlayerId: r.server_player_id, lastHitterPlayerId: r.last_hitter_player_id, shotType: r.shot_type, zoneRow: r.zone_row, zoneCol: r.zone_col, result: r.result, pointWinnerSide: r.point_winner_side, scoreAfter: r.score_after });
+const snap = (r: any) => ({ gameNo: r.game_no, seq: r.seq, serverPlayerId: r.server_player_id, lastHitterPlayerId: r.last_hitter_player_id, shotType: r.shot_type, zoneRow: r.zone_row, zoneCol: r.zone_col, landing: r.landing, result: r.result, pointWinnerSide: r.point_winner_side, scoreAfter: r.score_after });
 
 /** Scorer pad. One rally per call; the whole state is rebuilt from the non-undone rallies, so undo is exact. */
 @Injectable()
@@ -66,6 +79,7 @@ export class RalliesService {
       const all = [...layout[1], ...layout[2]];
       const sideOf = (pid: string): Side | null => (layout[1].includes(pid) ? 1 : layout[2].includes(pid) ? 2 : null);
       const serverId = serverOf(state).playerId;
+      b.result = checkLanding(b.landing, b.result, b.zoneRow, b.zoneCol) as any;
       let hitter = b.lastHitterPlayerId ?? null;
       if (hitter && !all.includes(hitter)) throw new AppError('VALIDATION_FAILED', 'lastHitterPlayerId is not a player in this match', 400, [{ field: 'lastHitterPlayerId', message: 'not in match' }]);
       if (!hitter && b.result === 'SERVICE_FAULT') hitter = serverId;
@@ -81,13 +95,13 @@ export class RalliesService {
       const scoreAfter = { gameNo, side1: g.a, side2: g.b, gamesSide1: next.gamesWon[0], gamesSide2: next.gamesWon[1] };
       const rallyId = newId(); const now = this.clock.now();
       const rally = await tx.rally_events.create({ data: {
-        id: rallyId, match_id: id, game_no: gameNo, seq, server_player_id: info.serverPlayerId, last_hitter_player_id: hitter, shot_type: b.shotType ?? null, zone_row: b.zoneRow ?? null, zone_col: b.zoneCol ?? null,
+        id: rallyId, match_id: id, game_no: gameNo, seq, server_player_id: info.serverPlayerId, last_hitter_player_id: hitter, shot_type: b.shotType ?? null, zone_row: b.zoneRow ?? null, zone_col: b.zoneCol ?? null, landing: b.landing ?? null,
         result: b.result ?? null, point_winner_side: winner, score_after: scoreAfter, created_by: user.id, created_at: now,
       } });
       await tx.rally_audit_log.create({ data: { id: newId(), rally_id: rallyId, match_id: id, action: 'ADD', actor_id: user.id, at: now, after: snap(rally) } });
       // commentary
       const tone = this.tone(m); const seed = `${id}:${seq}`;
-      const lines: Line[] = [rallyLine({ shotType: b.shotType, zoneRow: b.zoneRow, zoneCol: b.zoneCol, result: b.result, pointWinnerSide: winner }, [g.a, g.b], tone, seed)];
+      const lines: Line[] = [rallyLine({ landing: b.landing, shotType: b.shotType, zoneRow: b.zoneRow, zoneCol: b.zoneCol, result: b.result, pointWinnerSide: winner }, [g.a, g.b], tone, seed)];
       const sc = `${g.a}-${g.b}`;
       if (info.streak && [3, 5, 7, 10, 15].includes(info.streak.count)) lines.push(momentLine('STREAK', tone, seed, { side: info.streak.side, n: info.streak.count }));
       if (info.comeback) lines.push(momentLine('COMEBACK', tone, seed, { side: info.comeback.side, n: info.comeback.deficit }));
@@ -134,7 +148,11 @@ export class RalliesService {
       const next = {
         hitter: b.lastHitterPlayerId !== undefined ? b.lastHitterPlayerId : r.last_hitter_player_id, result: b.result !== undefined ? b.result : r.result,
         shot: b.shotType !== undefined ? b.shotType : r.shot_type, row: b.zoneRow !== undefined ? b.zoneRow : r.zone_row, col: b.zoneCol !== undefined ? b.zoneCol : r.zone_col,
+        landing: b.landing !== undefined ? b.landing : r.landing,
       };
+      if (next.landing && (b.zoneRow || b.zoneCol)) { next.row = null; next.col = null; }
+      else if (b.landing === undefined && (b.zoneRow || b.zoneCol)) next.landing = null; // a grid zone replaces the landing
+      next.result = checkLanding(next.landing as Landing | null, next.result, next.row, next.col) ?? null;
       if (next.hitter && !all.includes(next.hitter)) throw new AppError('VALIDATION_FAILED', 'lastHitterPlayerId is not a player in this match', 400, [{ field: 'lastHitterPlayerId', message: 'not in match' }]);
       const before = await tx.rally_events.findMany({ where: { match_id: id, undone_at: null, seq: { lt: r.seq } }, orderBy: { seq: 'asc' } });
       const { state } = replay(before.map((x: any) => x.point_winner_side as Side), this.view.rules(m), layout);
@@ -143,10 +161,10 @@ export class RalliesService {
       else if (next.result && next.hitter) { const hs: Side = layout[1].includes(next.hitter) ? 1 : 2; derived = next.result === 'WINNER' ? hs : other(hs); }
       if (derived && derived !== r.point_winner_side) throw new AppError('CONFLICT', 'This edit would change who won the point: undo the rally instead', 409);
       const now = this.clock.now();
-      const upd = await tx.rally_events.update({ where: { id: r.id }, data: { last_hitter_player_id: next.hitter, result: next.result, shot_type: next.shot, zone_row: next.row, zone_col: next.col } });
+      const upd = await tx.rally_events.update({ where: { id: r.id }, data: { last_hitter_player_id: next.hitter, result: next.result, shot_type: next.shot, zone_row: next.row, zone_col: next.col, landing: next.landing } });
       await tx.rally_audit_log.create({ data: { id: newId(), rally_id: r.id, match_id: id, action: 'EDIT', actor_id: user.id, at: now, before: snap(r), after: snap(upd) } });
       const sc = r.score_after as any;
-      const line = rallyLine({ shotType: next.shot, zoneRow: next.row, zoneCol: next.col, result: next.result, pointWinnerSide: r.point_winner_side as Side }, [sc.side1, sc.side2], this.tone(m), `${id}:${r.seq}`);
+      const line = rallyLine({ landing: next.landing, shotType: next.shot, zoneRow: next.row, zoneCol: next.col, result: next.result, pointWinnerSide: r.point_winner_side as Side }, [sc.side1, sc.side2], this.tone(m), `${id}:${r.seq}`);
       await tx.commentary_lines.updateMany({ where: { rally_id: r.id, kind: 'RALLY' }, data: { text_en: line.en, text_hi: line.hi } });
       await tx.matches.update({ where: { id }, data: { rally_version: { increment: 1 }, updated_at: now } });
       return this.view.liveDto(await this.view.load(id, tx), tx);

@@ -1188,6 +1188,7 @@ model rally_events {
   shot_type                                           String?
   zone_row                                            String?
   zone_col                                            String?
+  landing                                             String?
   result                                              String?
   point_winner_side                                   Int                @db.SmallInt
   score_after                                         Json

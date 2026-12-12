@@ -29,6 +29,36 @@ export function zonePhrase(row?: string | null, col?: string | null): Pair | nul
   if (row) return [`the ${ROW[row][0]} of the court`, `कोर्ट के ${ROW[row][1]}`];
   return [`the ${COL[col!][0]} side`, `${COL[col!][1]} तरफ`];
 }
+/** D-94 landing zones outside the 3x3 grid; every one is an error. {shw} = the shot word, or "shot" when unknown. */
+export const LANDINGS = ['NET', 'OUT_LEFT', 'OUT_RIGHT', 'OUT_LONG', 'SHORT_SERVE'] as const;
+export type Landing = (typeof LANDINGS)[number];
+const LANDING: Record<Landing, Record<Tone, Pair[]>> = {
+  NET: {
+    NEUTRAL: [['The {shw} hits the net. Point to {side}. {score}', '{shw} नेट में लगा। पॉइंट {side} को। {score}']],
+    KIND: [['The {shw} just caught the net, so close. Point to {side}. {score}', '{shw} नेट में अटक गया, बहुत करीब था। पॉइंट {side} को। {score}']],
+    FUN: [['The {shw} clips the tape and dies. Point to {side}. {score}', '{shw} नेट की पट्टी से टकराकर वहीं ढेर हो गया। पॉइंट {side} को। {score}']],
+  },
+  OUT_LEFT: {
+    NEUTRAL: [['The {shw} lands wide of the left line. Point to {side}. {score}', '{shw} बाईं लाइन के बाहर गिरा। पॉइंट {side} को। {score}']],
+    KIND: [['The {shw} drifts just wide on the left. Point to {side}. {score}', '{shw} बाईं ओर थोड़ा बाहर चला गया। पॉइंट {side} को। {score}']],
+    FUN: [['The {shw} sails wide of the left line. Point to {side}. {score}', '{shw} बाईं लाइन से दूर उड़ गया। पॉइंट {side} को। {score}']],
+  },
+  OUT_RIGHT: {
+    NEUTRAL: [['The {shw} lands wide of the right line. Point to {side}. {score}', '{shw} दाईं लाइन के बाहर गिरा। पॉइंट {side} को। {score}']],
+    KIND: [['The {shw} drifts just wide on the right. Point to {side}. {score}', '{shw} दाईं ओर थोड़ा बाहर चला गया। पॉइंट {side} को। {score}']],
+    FUN: [['The {shw} sails wide of the right line. Point to {side}. {score}', '{shw} दाईं लाइन से दूर उड़ गया। पॉइंट {side} को। {score}']],
+  },
+  OUT_LONG: {
+    NEUTRAL: [['The {shw} lands long, beyond the back line. Point to {side}. {score}', '{shw} पीछे की लाइन के बाहर गिरा। पॉइंट {side} को। {score}']],
+    KIND: [['The {shw} carries just long. Point to {side}. {score}', '{shw} थोड़ा लंबा चला गया। पॉइंट {side} को। {score}']],
+    FUN: [['The {shw} sails long, the back wall is safe. Point to {side}. {score}', '{shw} बहुत लंबा उड़ गया, पीछे की दीवार सुरक्षित है। पॉइंट {side} को। {score}']],
+  },
+  SHORT_SERVE: {
+    NEUTRAL: [['Short serve, it does not reach the line. Point to {side}. {score}', 'छोटी सर्व, लाइन तक नहीं पहुँची। पॉइंट {side} को। {score}']],
+    KIND: [['The serve falls short. Point to {side}. {score}', 'सर्व थोड़ी छोटी रह गई। पॉइंट {side} को। {score}']],
+    FUN: [['That serve ran out of ambition halfway. Point to {side}. {score}', 'वह सर्व आधे रास्ते में ही थक गई। पॉइंट {side} को। {score}']],
+  },
+};
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Rally templates: {sh}=shot, {z}=zone, {side}=side label, {score}. Each tone has variants chosen by hash(seed).
@@ -114,17 +144,18 @@ const MOMENTS: Record<string, Record<Tone, Pair[]>> = {
 const sideLabel = (s: 1 | 2): Pair => (s === 1 ? ['Side A', 'टीम A'] : ['Side B', 'टीम B']);
 const pick = (arr: Pair[], seed: string) => arr[hash(seed) % arr.length];
 
-export interface RallyInput { shotType?: string | null; zoneRow?: string | null; zoneCol?: string | null; result?: string | null; pointWinnerSide: 1 | 2 }
+export interface RallyInput { landing?: string | null; shotType?: string | null; zoneRow?: string | null; zoneCol?: string | null; result?: string | null; pointWinnerSide: 1 | 2 }
 export function rallyLine(r: RallyInput, score: [number, number], tone: Tone, seed: string): Line {
   const z = zonePhrase(r.zoneRow, r.zoneCol); const sh = r.shotType ? SHOT[r.shotType] : null;
   const scoreTxt: Pair = [`${score[0]}-${score[1]}.`, `${score[0]}-${score[1]}।`];
   const side = sideLabel(r.pointWinnerSide);
   let pairs: Pair[];
-  if (r.result === 'WINNER') pairs = sh && z ? WIN_SHOT_ZONE[tone] : sh ? WIN_SHOT[tone] : z ? WIN_ZONE[tone] : WIN_PLAIN[tone];
+  if (r.landing && LANDING[r.landing as Landing]) pairs = LANDING[r.landing as Landing][tone];
+  else if (r.result === 'WINNER') pairs = sh && z ? WIN_SHOT_ZONE[tone] : sh ? WIN_SHOT[tone] : z ? WIN_ZONE[tone] : WIN_PLAIN[tone];
   else if (r.result && OTHER[r.result]) pairs = OTHER[r.result][tone];
   else pairs = OTHER.BARE[tone];
   const [en, hi] = pick(pairs, seed);
-  const mk = (idx: 0 | 1, t: string) => fill(t, { sh: sh?.[idx] ?? '', Sh: cap(sh?.[idx] ?? ''), z: z?.[idx] ?? '', side: side[idx], score: scoreTxt[idx] }).replace(/\s+\./g, '.').trim();
+  const mk = (idx: 0 | 1, t: string) => fill(t, { sh: sh?.[idx] ?? '', Sh: cap(sh?.[idx] ?? ''), shw: sh?.[idx] ?? (idx === 0 ? 'shot' : 'शॉट'), z: z?.[idx] ?? '', side: side[idx], score: scoreTxt[idx] }).replace(/\s+\./g, '.').trim();
   const out: Line = { kind: 'RALLY', tone, en: mk(0, en), hi: mk(1, hi) };
   out.en = out.en.replace(/^(.)/, (c) => c.toUpperCase()).replace(/\.\./g, '.');
   return out;
@@ -142,6 +173,6 @@ export const TEMPLATE_COUNT = () => ({ rally: Object.keys(OTHER).length + 4, mom
 export function allTemplates(): Pair[] {
   const lists: Pair[][] = [];
   for (const g of [WIN_SHOT_ZONE, WIN_SHOT, WIN_ZONE, WIN_PLAIN]) for (const t of Object.values(g)) lists.push(t);
-  for (const g of [...Object.values(OTHER), ...Object.values(MOMENTS)]) for (const t of Object.values(g)) lists.push(t);
+  for (const g of [...Object.values(OTHER), ...Object.values(LANDING), ...Object.values(MOMENTS)]) for (const t of Object.values(g)) lists.push(t);
   return lists.flat();
 }

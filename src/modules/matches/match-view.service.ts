@@ -165,7 +165,7 @@ export class MatchViewService {
   rallyDto(r: any) {
     const sc = r.score_after as any;
     return {
-      id: r.id, seq: r.seq, gameNo: r.game_no, serverPlayerId: r.server_player_id, lastHitterPlayerId: r.last_hitter_player_id, shotType: r.shot_type, zoneRow: r.zone_row, zoneCol: r.zone_col,
+      id: r.id, seq: r.seq, gameNo: r.game_no, serverPlayerId: r.server_player_id, lastHitterPlayerId: r.last_hitter_player_id, shotType: r.shot_type, zoneRow: r.zone_row, zoneCol: r.zone_col, landing: r.landing ?? null,
       result: r.result, pointWinnerSide: r.point_winner_side, scoreAfter: { gameNo: sc.gameNo, side1: sc.side1, side2: sc.side2, gamesSide1: sc.gamesSide1, gamesSide2: sc.gamesSide2 },
     };
   }
