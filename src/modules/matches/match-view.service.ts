@@ -85,6 +85,7 @@ export class MatchViewService {
       const c = career.find((x: any) => x.player_id === s.player_id);
       return {
         sideNo: s.side_no, slotNo: s.slot_no, playerId: s.player_id, displayName: l.displayName, initials: l.initials, status: s.status, parentApproval: s.parent_approval,
+        userId: s.players && (creator || this.canScore(m, viewerId) || this.isParticipant(m, viewerId)) ? s.players.owner_user_id : null,
         isMine: s.players?.owner_user_id === viewerId, rating: c && c.rated_matches > 0 ? Math.round(c.rating) : null,
         invitePhoneMasked: s.invite_phone ? maskPhone(s.invite_phone) : null,
         inviteUrl: creator && s.status === 'INVITED' && s.invite_token ? `https://whistleup.app/m/${s.invite_token}` : null,
