@@ -40,6 +40,7 @@ export class MatchesController {
   @Post('matches/:id/resolve') @HttpCode(200) resolve(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.settle.resolve(u, id, b); }
 
   @RateLimit(60, 60, 'match-player-search') @Get('match-players/search') search(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.stats.search(u, q); }
+  @RateLimit(30, 60, 'user-lookup') @Get('users/lookup') lookup(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.stats.lookupUser(u, q); }
   @Get('match-players/recent') recent(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.stats.recent(u, q); }
   @Get('players/:id/career') career(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.stats.career(u, id, q); }
   @Get('players/:id/form') form(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.stats.form(u, id, q); }

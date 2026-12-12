@@ -51,8 +51,11 @@ describe('seed:phase2 (P2-D)', () => {
     expect(ko.map((m) => m.status).sort()).toEqual(['CONFIRMED', 'SCHEDULED', 'SCHEDULED']);
     expect(await prisma.user_roles.count({ where: { role: 'SELECTOR', users: { phone_e164: '+919000000007' } } })).toBe(1);
     expect(await prisma.contact_requests.count({ where: { player_id: sneha.id, status: 'PENDING' } })).toBe(1);
+    const su = await prisma.users.findUniqueOrThrow({ where: { phone_e164: '+919000000007' } });
+    await prisma.user_roles.create({ data: { user_id: su.id, role: 'ACADEMY_ADMIN' } }); // e.g. picked by mistake in the app
     const before = await prisma.matches.count();
     expect((await seedPhase2(app)).skipped).toBe(true);
     expect(await prisma.matches.count()).toBe(before);
+    expect((await prisma.user_roles.findMany({ where: { user_id: su.id } })).map((r) => r.role)).toEqual(['SELECTOR']); // reseed repairs the demo selector
   });
 });

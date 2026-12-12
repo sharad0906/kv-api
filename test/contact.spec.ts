@@ -61,3 +61,19 @@ describe('selector contact requests (P2-C) and PlayerCard.userId', () => {
     expect((await ctx.http().get(`${S}/match-players/search?q=${kid.id}`).set(a.auth).expect(200)).body[0].userId).toBeNull();
   });
 });
+
+describe('users lookup for scorer picking', () => {
+  let ctx: TestCtx;
+  beforeAll(async () => { ctx = await createTestApp(); });
+  afterAll(async () => { await ctx.app.close(); });
+  it('returns a minimal card, never the caller, 404 when unknown', async () => {
+    const a = await login(ctx); const b = await login(ctx);
+    await ctx.prisma.users.update({ where: { phone_e164: `+91${b.phone}` }, data: { name: 'Suresh Kumar Nair' } });
+    const r = await ctx.http().get(`/v1/users/lookup?phone=${b.phone}`).set(a.auth).expect(200);
+    expectContract(r, '/users/lookup', 'get');
+    expect(r.body).toEqual({ userId: expect.any(String), displayName: 'Suresh K.', initials: 'SK' });
+    expectProblem(await ctx.http().get(`/v1/users/lookup?phone=${a.phone}`).set(a.auth), 404, 'NOT_FOUND');
+    expectProblem(await ctx.http().get('/v1/users/lookup?phone=9111111111').set(a.auth), 404, 'NOT_FOUND');
+    expectProblem(await ctx.http().get('/v1/users/lookup?phone=123').set(a.auth), 400, 'VALIDATION_FAILED');
+  });
+});

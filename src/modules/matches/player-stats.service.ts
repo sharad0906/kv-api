@@ -132,4 +132,14 @@ export class PlayerStatsService {
     for (const o of others) { if (!seen.has(o.player_id!)) { seen.add(o.player_id!); ps.push(o.players); } if (ps.length >= 10) break; }
     return this.card(user.id, ps, sportCode);
   }
+
+  /** minimal card for picking a scorer by phone: first name and initial only, no phone echoed */
+  async lookupUser(user: AuthUser, q: Record<string, any>) {
+    const phone = parse(z.object({ phone: z.string().regex(/^[6-9][0-9]{9}$/) }), { phone: q.phone }).phone;
+    const u = await this.prisma.users.findFirst({ where: { phone_e164: `+91${phone}`, deleted_at: null, is_suspended: false } });
+    if (!u || u.id === user.id) throw new AppError('NOT_FOUND', 'No user with that number', 404);
+    const parts = (u.name ?? '').split(/\s+/).filter(Boolean);
+    const initials = parts.slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+    return { userId: u.id, displayName: parts.length ? `${parts[0]}${parts[1] ? ` ${parts[1][0]}.` : ''}` : 'WhistleUp user', initials };
+  }
 }

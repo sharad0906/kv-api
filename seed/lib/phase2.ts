@@ -39,6 +39,7 @@ export async function seedPhase2(app: INestApplicationContext, log: (m: string) 
   const as = (userId: string, ...roles: any[]): AuthUser => ({ id: userId, roles: roles.length ? roles : ['STUDENT'], sid: 'seed-phase2' });
 
   const sel = await prisma.users.findUnique({ where: { phone_e164: `+91${PHASE2_LOGINS.selector}` } });
+  if (sel) await prisma.user_roles.deleteMany({ where: { user_id: sel.id, role: { not: 'SELECTOR' } } }); // the demo selector is a SELECTOR only
   if (sel && (await prisma.selector_profiles.findUnique({ where: { user_id: sel.id } }))) { log('phase 2 demo data already present: nothing to do (reset the database to reseed)'); return { skipped: true }; }
 
   const kochi = await prisma.cities.findFirst({ where: { name: 'Kochi' } });
