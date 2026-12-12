@@ -83,7 +83,6 @@ export class EnrolmentsService {
           tx.enrolments.count({ where: { batch_id: batch.id, status: 'WAITLISTED' } }),
         ]);
         const left = seatsLeft(batch.capacity, rows.map((r) => ({ status: r.status, holdExpiresAt: r.hold_expires_at })), now);
-        await tx.player_sports.createMany({ data: [{ player_id: player.id, sport_code: batch.sport_code }], skipDuplicates: true }); // D-81: enrolling adds the sport
         const base = { id, batch_id: batch.id, player_id: player.id, enrolled_by_user_id: user.id, plan, created_at: now, updated_at: now };
         if (left > 0 && waiting === 0) {
           const free = totalPaise === 0;

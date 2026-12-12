@@ -61,16 +61,25 @@ export class PlayersService {
   async dtos(players: any[]) {
     if (!players.length) return [];
     const ids = players.map((p) => p.id);
-    const [ratings, consents] = await Promise.all([
+    const [ratings, consents, enrols] = await Promise.all([
       this.prisma.player_ratings.findMany({ where: { player_id: { in: ids } } }),
       this.prisma.consents.findMany({ where: { player_id: { in: ids }, type: 'DATA_PROCESSING' }, orderBy: { created_at: 'desc' } }),
+      this.prisma.enrolments.findMany({ where: { player_id: { in: ids }, status: { in: ['ACTIVE', 'RENEWAL_DUE', 'PENDING_PAYMENT', 'LAPSED', 'EXPIRED'] } }, select: { player_id: true, status: true, created_at: true, batches: { select: { sport_code: true, start_date: true } } } }),
     ]);
     const now = this.clock.now();
     return Promise.all(players.map(async (p) => {
       const rmap: Record<string, number | null> = {};
       ratings.filter((r) => r.player_id === p.id).forEach((r) => (rmap[r.sport_code] = r.rating));
       const ok = consents.find((c) => c.player_id === p.id)?.granted === true;
-      return playerDto({ ...p, city: p.cities, ratings: rmap }, now, p.avatar_key ? await this.storage.presignGet(p.avatar_key) : null, ok);
+      // D-83: sport tabs come from enrolments only (ACTIVE > UPCOMING > PAST per sport)
+      const rank = { ACTIVE: 3, UPCOMING: 2, PAST: 1 } as const; const by = new Map<string, { status: keyof typeof rank; firstEnrolledAt: Date }>();
+      for (const e of enrols.filter((x) => x.player_id === p.id)) {
+        const st: keyof typeof rank = e.status === 'LAPSED' || e.status === 'EXPIRED' ? 'PAST' : e.status === 'PENDING_PAYMENT' || e.batches.start_date.getTime() > now.getTime() ? 'UPCOMING' : 'ACTIVE';
+        const cur = by.get(e.batches.sport_code);
+        by.set(e.batches.sport_code, { status: !cur || rank[st] > rank[cur.status] ? st : cur.status, firstEnrolledAt: !cur || e.created_at < cur.firstEnrolledAt ? e.created_at : cur.firstEnrolledAt });
+      }
+      const enrolledSports = [...by].map(([sportCode, v]) => ({ sportCode, status: v.status, firstEnrolledAt: v.firstEnrolledAt.toISOString() })).sort((a, b) => a.firstEnrolledAt.localeCompare(b.firstEnrolledAt));
+      return { ...playerDto({ ...p, city: p.cities, ratings: rmap }, now, p.avatar_key ? await this.storage.presignGet(p.avatar_key) : null, ok), enrolledSports };
     }));
   }
 

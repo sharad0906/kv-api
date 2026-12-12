@@ -126,7 +126,6 @@ export class BookingsService {
           session_id: session?.id ?? null, slot_id: slot?.id ?? null, price_paise: price, status: free ? 'CONFIRMED' : 'HELD',
           hold_expires_at: free ? null : new Date(now.getTime() + holdMin * 60_000), created_at: now,
         } });
-        await tx.player_sports.createMany({ data: [{ player_id: player.id, sport_code: sportCode }], skipDuplicates: true }); // D-81: trial adds the sport
         if (free) await this.materialise(tx, id);
       });
     } catch (e: any) {

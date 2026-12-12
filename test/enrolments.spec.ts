@@ -23,14 +23,17 @@ describe('enrolments: seats (BR-19), waitlist (BR-34), cycles (BR-33) (US-ENROL-
   const enrol = (who: { auth: any }, body: any, k = key()) => ctx.http().post('/v1/enrolments').set(who.auth).set('Idempotency-Key', k).send(body);
   const status = async (id: string) => (await ctx.prisma.enrolments.findUniqueOrThrow({ where: { id } })).status;
 
-  it('enrolling adds the sport; DELETE sport is 409 SPORT_IN_USE while enrolled, 204 after, history kept (D-81, D-82)', async () => {
+  it('enrolment shows in enrolledSports (D-83) without adding an interest; DELETE sport is 409 SPORT_IN_USE while enrolled, 204 after, history kept (D-81, D-82)', async () => {
     const { batch } = await setup({ capacity: 5 });
     const a = await adult();
     const sport = batch.sportCode as string;
     const has = async () => (await ctx.prisma.player_sports.count({ where: { player_id: a.playerId, sport_code: sport } })) === 1;
     expect(await has()).toBe(false);
     const res = await enrol(a, { batchId: batch.id, playerId: a.playerId, plan: 'MONTHLY' }).expect(201);
-    expect(await has()).toBe(true);
+    expect(await has()).toBe(false);
+    const pl = (await ctx.http().get(`/v1/players/${a.playerId}`).set(a.auth).expect(200)).body;
+    expect(pl.enrolledSports).toEqual([expect.objectContaining({ sportCode: sport, status: 'UPCOMING' })]);
+    await ctx.http().put(`/v1/players/${a.playerId}/sports/${sport}`).set(a.auth).send({ level: 'BEGINNER' }).expect(204);
     expectProblem(await ctx.http().delete(`/v1/me/sports/${sport}`).set(a.auth), 409, 'SPORT_IN_USE');
     expectProblem(await ctx.http().delete(`/v1/players/${a.playerId}/sports/${sport}`).set(a.auth), 409, 'SPORT_IN_USE');
     await ctx.prisma.enrolments.update({ where: { id: res.body.id }, data: { status: 'CANCELLED' } });
