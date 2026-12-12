@@ -12,6 +12,7 @@ export const MATCH_INCLUDE = {
   match_sides: true,
   match_confirmations: true,
   users_matches_scorer_user_idTousers: true,
+  competitions: { select: { name: true } }, fixtures_rounds: { select: { name: true } }, play_sessions: { select: { name: true } },
 };
 export type MatchRow = any;
 export const DEADLINE_MS = 48 * 3_600_000;
@@ -131,7 +132,7 @@ export class MatchViewService {
     const effectiveVisibility = await this.effectiveVisibility(m);
     const ready = m.match_side_players.length === (m.category === 'SINGLES' ? 2 : 4) && m.match_side_players.every((s: any) => s.status === 'ACCEPTED' && s.parent_approval !== 'PENDING' && s.parent_approval !== 'DECLINED');
     return {
-      id: m.id, kind: m.kind, competitionId: m.competition_id, sessionId: m.session_id, queuePos: m.queue_pos, pendingScorer, sportCode: m.sport_code, category: m.category, status: m.status, format: m.format, pointsPerGame: m.points_per_game,
+      id: m.id, kind: m.kind, competitionId: m.competition_id, competitionName: m.competitions?.name ?? null, roundName: m.fixtures_rounds?.name ?? null, sessionId: m.session_id, sessionName: m.play_sessions?.name ?? null, queuePos: m.queue_pos, pendingScorer, sportCode: m.sport_code, category: m.category, status: m.status, format: m.format, pointsPerGame: m.points_per_game,
       scoringMode: m.scoring_mode, visibility: m.visibility, effectiveVisibility, deuce: m.deuce_enabled, funCommentary: m.fun_commentary, commentaryTone: effectiveTone(m.fun_commentary, this.anyMinor(m)), locale: m.locale, court: m.court,
       scheduledAt: m.scheduled_at?.toISOString() ?? null, startedAt: m.started_at?.toISOString() ?? null, endedAt: m.ended_at?.toISOString() ?? null,
       scorer: { mode: m.scorer_user_id ? 'USER' : 'SELF', userId: m.scorer_user_id, displayName: nameOf(scorerUser) },

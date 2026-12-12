@@ -67,3 +67,27 @@ describe('Match visibility, minor cap, follow a player (CC-25, D-96)', () => {
     expectContract(ok, '/matches/{id}/public-consent', 'put'); expect(ok.body.effectiveVisibility).toBe('PUBLIC');
   });
 });
+
+describe('Match context names (CC-26, D-98)', () => {
+  let ctx: TestCtx;
+  beforeAll(async () => { ctx = await createTestApp(); });
+  afterAll(async () => { await ctx.app.close(); });
+  const S = '/v1';
+  async function mk(name: string) {
+    const s = await login(ctx);
+    const me = await ctx.http().post(`${S}/me/roles`).set(s.auth).send({ role: 'STUDENT', selfPlayer: { firstName: name, lastName: 'Vee', dob: '1995-04-04', gender: 'MALE' } }).expect(201);
+    return { ...s, userId: me.body.id as string, playerId: me.body.players[0].id as string };
+  }
+  it('a session match carries sessionName; a plain friendly has all three names null', async () => {
+    const [c, p] = [await mk('Na'), await mk('Nb')];
+    const plain = (await ctx.http().post(`${S}/matches`).set(c.auth).send({ sportCode: 'BADMINTON', category: 'SINGLES', format: 'SINGLE_GAME', pointsPerGame: 11, players: [{ playerId: p.playerId }] }).expect(201)).body;
+    expect(plain).toMatchObject({ competitionName: null, roundName: null, sessionName: null });
+    const sid = (await ctx.http().post(`${S}/sessions`).set(c.auth).send({ name: 'Friday Rally', sportCode: 'BADMINTON' }).expect(201)).body.id;
+    const q = (await ctx.http().post(`${S}/sessions/${sid}/matches`).set(c.auth).send({ category: 'SINGLES', format: 'SINGLE_GAME', pointsPerGame: 11, players: [{ playerId: p.playerId }] }).expect(201)).body;
+    expect(q).toMatchObject({ sessionName: 'Friday Rally', competitionName: null });
+    const got = await ctx.http().get(`${S}/matches/${q.id}`).set(c.auth).expect(200);
+    expectContract(got, '/matches/{id}', 'get'); expect(got.body.sessionName).toBe('Friday Rally');
+    const list = await ctx.http().get(`${S}/matches`).set(c.auth).expect(200);
+    expect(list.body.items.find((x: any) => x.id === q.id).sessionName).toBe('Friday Rally');
+  });
+});

@@ -65,6 +65,7 @@ describe('Phase 2 tournaments (P2-B) and selector (P2-C)', () => {
     const [semi, final] = [fx.body.rounds[0].matches[0], fx.body.rounds[1].matches[0]];
     expect(final.slots).toHaveLength(1); expect(final.ready).toBe(false); expect(semi.ready).toBe(true);
     expect(semi.kind).toBe('TOURNAMENT'); expect(semi.funCommentary).toBe(false); expect(semi.scorer).toMatchObject({ mode: 'USER', userId: scorer.userId });
+    expect(typeof semi.competitionName).toBe('string'); expect(semi.roundName).toEqual(fx.body.rounds[0].name); expect(final.roundName).toBe(fx.body.rounds[1].name); expect(final.sessionName).toBeNull();
     expectProblem(await ctx.http().post(`${S}/competitions/${id}/fixture`).set(org.auth).send({ category: 'SINGLES' }), 409, 'CONFLICT');
     const late = await mk(); expectProblem(await enter(late, id, { category: 'SINGLES', playerId: late.playerId }), 409, 'CONFLICT'); // entries close once live
     expectProblem(await ctx.http().post(`${S}/matches/${final.id}/start`).set(org.auth), 409, 'CONFLICT');
