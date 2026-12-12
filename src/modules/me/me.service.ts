@@ -11,7 +11,7 @@ import { PrismaService } from '../../common/prisma.service';
 import { parse } from '../../common/validation';
 import { resolveCity } from '../reference/geo';
 import { cityDto, maskPhone } from './presenters';
-import { PlayersService } from '../players/players.service';
+import { removePlayerSport, PlayersService } from '../players/players.service';
 
 const roleEnum = z.enum(['STUDENT', 'PARENT', 'COACH', 'ACADEMY_ADMIN', 'PLATFORM_ADMIN']);
 export const playerCreateSchema = z.object({
@@ -177,6 +177,13 @@ export class MeService {
       this.prisma.user_sports.createMany({ data: codes.map((c) => ({ user_id: userId, sport_code: c })), skipDuplicates: true }),
       ...(self ? [this.prisma.player_sports.createMany({ data: codes.map((c) => ({ player_id: self.id, sport_code: c })), skipDuplicates: true })] : []),
     ]);
+  }
+
+  /** D-82: removes the sport from the caller's own player and sport list; history is kept */
+  async removeSport(userId: string, sportCode: string) {
+    const self = await this.prisma.players.findFirst({ where: { owner_user_id: userId, is_self: true, deleted_at: null }, select: { id: true } });
+    if (self) await removePlayerSport(this.prisma, self.id, sportCode, this.clock.now());
+    await this.prisma.user_sports.deleteMany({ where: { user_id: userId, sport_code: sportCode } });
   }
 
   async registerDevice(userId: string, body: unknown) {

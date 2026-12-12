@@ -182,6 +182,12 @@ export class PlayersService {
     });
   }
 
+  /** D-82: remove a sport from a player; blocked by a live enrolment or an upcoming trial; ratings and assessments are kept so re-adding restores them. */
+  async removeSport(user: AuthUser, playerId: string, sportCode: string) {
+    await this.owned(user, playerId);
+    await removePlayerSport(this.prisma, playerId, sportCode, this.clock.now());
+  }
+
   /** S07 per-sport summary. Rank and latest assessment arrive with the leaderboard and assessment modules. */
   // ---------- consents (BR-40) ----------
 
@@ -229,4 +235,13 @@ export class PlayersService {
     }
     return this.consentState(playerId);
   }
+}
+
+export async function removePlayerSport(prisma: PrismaService, playerId: string, sportCode: string, now: Date) {
+  const [enr, trial] = await Promise.all([
+    prisma.enrolments.count({ where: { player_id: playerId, status: { in: ['ACTIVE', 'RENEWAL_DUE', 'PENDING_PAYMENT', 'OFFERED'] }, batches: { sport_code: sportCode } } }),
+    prisma.bookings.count({ where: { player_id: playerId, sport_code: sportCode, type: 'TRIAL', status: { in: ['CONFIRMED', 'HELD'] }, OR: [{ sessions: { starts_at: { gt: now } } }, { slots: { starts_at: { gt: now } } }] } }),
+  ]);
+  if (enr || trial) throw new AppError('SPORT_IN_USE', 'Cancel the active enrolment or upcoming trial in this sport first', 409);
+  await prisma.player_sports.deleteMany({ where: { player_id: playerId, sport_code: sportCode } });
 }
