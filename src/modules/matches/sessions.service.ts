@@ -57,8 +57,9 @@ export class SessionsService {
 
   async create(user: AuthUser, raw: unknown) {
     const b = parse(createSchema, raw);
-    if (!(await this.prisma.sports.findUnique({ where: { code: b.sportCode } }))) throw new AppError('NOT_FOUND', 'Sport not found', 404);
-    if (!RALLY_RULESETS[b.sportCode]) throw new AppError('VALIDATION_FAILED', 'Match scoring is not available for this sport yet', 422, [{ field: 'sportCode', message: 'unsupported sport' }]);
+    const sport = await this.prisma.sports.findUnique({ where: { code: b.sportCode } });
+    if (!sport) throw new AppError('NOT_FOUND', 'Sport not found', 404);
+    if (!sport.scoring_enabled || (b.sportCode !== 'VOLLEYBALL' && !RALLY_RULESETS[b.sportCode])) throw new AppError('VALIDATION_FAILED', 'Match scoring is not available for this sport yet', 422, [{ field: 'sportCode', message: 'unsupported sport' }]);
     const s = await this.prisma.play_sessions.create({ data: { id: newId(), creator_id: user.id, name: b.name, sport_code: b.sportCode, venue: b.venue ?? null, starts_at: b.startsAt ? new Date(b.startsAt) : null, visibility: b.visibility } });
     return this.dto(s, user);
   }
@@ -137,6 +138,16 @@ export class SessionsService {
     if (s.status !== 'OPEN') throw new AppError('CONFLICT', 'The session is closed', 409);
     if (raw?.sportCode && raw.sportCode !== s.sport_code) throw new AppError('VALIDATION_FAILED', 'Match sport differs from the session sport', 400, [{ field: 'sportCode', message: 'must equal the session sport' }]);
     if (raw?.scorerMode === 'USER' && !(await this.eligibleScorers(id)).includes(raw.scorerUserId)) throw new AppError('VALIDATION_FAILED', 'The scorer must be an accepted member of the session', 422, [{ field: 'scorerUserId', message: 'not a session member' }]);
+    for (const sd of Array.isArray(raw?.sides) ? raw.sides : []) { // saved-team sides: every account holder in the team must belong to the session
+      if (!sd?.teamId) continue;
+      const ms = await this.prisma.team_members.findMany({ where: { team_id: sd.teamId, teams: { deleted_at: null } }, include: { players: true } });
+      for (const m of ms) {
+        const owner = m.players?.owner_user_id;
+        if (!owner || owner === user.id) continue;
+        const mem = await this.prisma.session_members.findUnique({ where: { session_id_user_id: { session_id: id, user_id: owner } } });
+        if (!mem || mem.status === 'DECLINED') throw new AppError('VALIDATION_FAILED', 'Every player of a team must be a member of the session (invited or accepted): add them first', 422, [{ field: 'sides', message: 'team member not in session' }]);
+      }
+    }
     raw = { ...raw, players: await this.sessionPlayers(user, s, raw?.players) };
     const m = await this.matches.create(user, { ...raw, sportCode: s.sport_code });
     const pos = ((await this.prisma.matches.aggregate({ where: { session_id: id }, _max: { queue_pos: true } }))._max.queue_pos ?? 0) + 1;
@@ -158,9 +169,10 @@ export class SessionsService {
           const ex = await this.prisma.session_members.findUnique({ where: { session_id_user_id: { session_id: s.id, user_id: p.userId } } });
           if (!ex || ex.status === 'DECLINED') await this.invite(user, s.id, { userId: p.userId });
         }
-        out.push({ sideNo: p.sideNo, playerId: self.id });
+        out.push({ sideNo: p.sideNo, ...(p.role ? { role: p.role } : {}), playerId: self.id });
         continue;
       }
+      if (s.sport_code === 'VOLLEYBALL' && p?.guestName && !p.playerId) { out.push(p); continue; } // guests (name only) are allowed in volleyball friendlies
       if (!p?.playerId) throw new AppError('VALIDATION_FAILED', 'Players in a session match must be session members: use userId to add someone new', 422, [{ field: 'players', message: 'use playerId of a member or userId' }]);
       const pl = await this.prisma.players.findFirst({ where: { id: p.playerId, deleted_at: null } });
       if (pl && pl.owner_user_id !== user.id) {
