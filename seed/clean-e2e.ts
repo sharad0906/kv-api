@@ -6,7 +6,7 @@ import { ensureAwaitingConfirm } from './lib/phase2';
 import { SettleService } from '../src/modules/matches/settle.service';
 
 /**
- * Removes end-to-end journey data from the dev DB: matches, sessions, tournaments and follows that belong to the journey
+ * Removes end-to-end journey data from the dev DB: matches, sessions, tournaments (with their team entries), saved teams and follows that belong to the journey
  * test users, i.e. accounts with a 97xxxxxxxx phone (the FE fresh() users). Nothing else is touched: demo logins, seed data and
  * anything made by hand (e.g. sessions on 9000000001) survive. Then it replays ratings and clears leaderboard snapshots.
  * `--session="Name"` adds one exact-named session (and its matches). `--dry` lists exactly what would be deleted and changes nothing.
@@ -28,10 +28,13 @@ async function main() {
     const matches = matchRows.map((m) => m.id);
     const followRows = (await prisma.follows.findMany()).filter((f) => T.has(f.user_id) || (f.target_type === 'USER' && T.has(f.target_id)) || (f.target_type === 'SESSION' && SS.has(f.target_id)) || (f.target_type === 'TOURNAMENT' && CC.has(f.target_id)));
     const follows = followRows.map((f) => f.id);
-    console.log(`journey test users (97xxxxxxxx): ${T.size}; ${dry ? 'would delete' : 'deleting'}: ${matches.length} matches, ${sessions.length} sessions, ${comps.length} tournaments, ${follows.length} follows`);
+    const teamRows = (await prisma.teams.findMany()).filter((t) => T.has(t.owner_user_id)); // saved volleyball teams (members go with them)
+    const teams = teamRows.map((t) => t.id);
+    console.log(`journey test users (97xxxxxxxx): ${T.size}; ${dry ? 'would delete' : 'deleting'}: ${matches.length} matches, ${sessions.length} sessions, ${comps.length} tournaments, ${teams.length} saved teams, ${follows.length} follows`);
     if (dry) {
       for (const s of sessionRows) console.log(`  session "${s.name}" ${s.id}`);
       for (const c of compRows) console.log(`  tournament "${c.name}" ${c.id}`);
+      for (const t of teamRows) console.log(`  team "${t.name}" ${t.id}`);
       for (const m of matchRows) console.log(`  match ${m.id} ${m.status} ${m.kind}${m.session_id ? ' (session)' : ''}${m.competition_id ? ' (tournament)' : ''}`);
       const keep = await prisma.play_sessions.findMany({ where: { id: { notIn: sessions } }, select: { name: true } });
       console.log(`  kept sessions: ${keep.map((s) => s.name).join(', ') || '-'}`);
@@ -59,6 +62,9 @@ async function main() {
     await del('matches', matches);
     await del('play_sessions', sessions);
     await del('competitions', comps);
+    // a journey team may sit on a match or entry that survives: detach it first, then drop the team and its members
+    for (const tbl of ['match_sides', 'competition_entries']) await prisma.$executeRawUnsafe(`UPDATE ${tbl} SET team_id = NULL WHERE team_id = ANY($1::uuid[])`, teams);
+    await del('teams', teams);
     const players = await app.get(SettleService).rebuildRatings();
     await ensureAwaitingConfirm(app, (m) => console.log(m));
     console.log(`ratings replayed from the remaining confirmed matches (${players} career rows); leaderboard snapshots cleared`);

@@ -4,6 +4,7 @@ import { PrismaService } from '../../common/prisma.service';
 import { AppError } from '../../common/problem';
 import { effectiveTone } from '../../domain/commentary';
 import { GAMES_TO_WIN, Layout, MatchFormat, replay, Rules, serverOf, gamePointSide, matchPointSide, isDeuce, Side } from '../../domain/match-rules';
+import { AWARDS, QUICK_AWARDS_HINT } from '../../domain/vb-awards';
 import { dateStr } from '../me/presenters';
 import { loadVb, spOf, vbLiveBlock, vbRallyExtra } from './vb-live';
 
@@ -130,6 +131,7 @@ export class MatchViewService {
       ratingDeltas = rh.map((r) => ({ playerId: r.player_id, before: Math.round(r.rating_before), after: Math.round(r.rating_after), delta: Math.round(r.rating_after) - Math.round(r.rating_before) }));
     }
     void confirmedSides;
+    const vbAwards = isVb && ['SUBMITTED', 'CONFIRMED'].includes(m.status) ? await this.vbAwards(m, viewerId, pub) : null;
     const scorerUser = m.users_matches_scorer_user_idTousers;
     const pu = m.pending_scorer_user_id ? await this.prisma.users.findUnique({ where: { id: m.pending_scorer_user_id } }) : null;
     const pendingScorer = pu ? { userId: pu.id, displayName: nameOf(pu) } : null;
@@ -161,8 +163,20 @@ export class MatchViewService {
         needsMyAction: canConfirm || pendingInvite || canResolve || (live && m.pending_scorer_user_id === viewerId),
       },
       createdAt: m.created_at.toISOString(),
-      ...(isVb ? { volleyball: this.vbDto(m) } : {}),
+      ...(isVb ? { volleyball: { ...this.vbDto(m), ...(vbAwards ?? {}) } } : {}),
     };
+  }
+
+  /** V5 awards of a finished match (computed at submit); QUICK matches carry the hint instead (D-165) */
+  async vbAwards(m: MatchRow, viewerId: string, pub: Set<string>) {
+    if (m.scoring_mode === 'QUICK') return { awards: [], awardsHint: QUICK_AWARDS_HINT };
+    const [rows, stats] = await Promise.all([this.prisma.match_awards.findMany({ where: { match_id: m.id } }), this.prisma.vb_match_stats.findMany({ where: { match_id: m.id } })]);
+    const order = AWARDS as readonly string[];
+    return { awardsHint: null, awards: rows.sort((a, b) => order.indexOf(a.award) - order.indexOf(b.award)).map((a) => {
+      const sp = m.match_side_players.find((x: any) => x.player_id === a.player_id); const st = stats.find((x) => x.player_id === a.player_id);
+      return { award: a.award, playerId: a.player_id, sideNo: a.side_no, slotNo: sp?.slot_no ?? null, displayName: sp?.players ? this.label(sp.players, viewerId, pub).displayName : 'Player', score: Number(a.score),
+        stats: st ? { rallies: st.rallies, kills: st.kills, attackErrors: st.attack_errors, aces: st.aces, serviceErrors: st.service_errors, blocks: st.blocks, digs: st.digs, assists: st.assists, ballHandlingErrors: st.ball_handling_errors, netFaults: st.net_faults, receptionPerfect: st.reception_perfect, receptionErrors: st.reception_errors } : null };
+    }) };
   }
 
   /** volleyball settings, team names and the per-set lineups (slotNo identifies the roster entry) */

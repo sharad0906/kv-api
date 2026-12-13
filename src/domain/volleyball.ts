@@ -65,3 +65,10 @@ export function lineupErrors(positions: { position: number; key: string }[]): st
   if (new Set(positions.map((p) => p.key)).size !== positions.length) out.push('a player can hold one position only');
   return out;
 }
+
+/** D-166/D-168/D-170: rated only when N <= 6; counts are the players with accounts on each side (guests never rated); each side needs 1, or 2 when N > 2 */
+export function vbRateable(teamSize: number, rated: [number, number]): boolean {
+  if (teamSize > 6) return false;
+  const need = teamSize > 2 ? 2 : 1;
+  return rated[0] >= need && rated[1] >= need;
+}
