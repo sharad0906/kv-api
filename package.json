@@ -20,6 +20,7 @@
     "seed:admin": "ts-node seed/seed-admin.ts",
     "seed:demo": "ts-node seed/seed-demo.ts",
     "seed:phase2": "ts-node seed/seed-phase2.ts",
+    "seed:volleyball": "ts-node seed/seed-volleyball.ts",
     "seed:clean-e2e": "ts-node seed/clean-e2e.ts"
   },
   "dependencies": {
