@@ -55,6 +55,7 @@ export class MatchesController {
   @RateLimit(60, 60, 'match-player-search') @Get('match-players/search') search(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.stats.search(u, q); }
   @RateLimit(30, 60, 'user-lookup') @Get('users/lookup') lookup(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.stats.lookupUser(u, q); }
   @Get('match-players/recent') recent(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.stats.recent(u, q); }
+  @Get('me/highlights') highlights(@CurrentUser() u: AuthUser) { return this.stats.highlights(u); }
   @Get('players/:id/career') career(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.stats.career(u, id, q); }
   @Get('players/:id/form') form(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.stats.form(u, id, q); }
   @Get('players/:id/h2h') h2h(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.stats.h2h(u, id, q); }

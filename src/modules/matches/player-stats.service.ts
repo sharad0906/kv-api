@@ -5,6 +5,7 @@ import { ageOn, Clock } from '../../common/clock';
 import { PrismaService } from '../../common/prisma.service';
 import { AppError } from '../../common/problem';
 import { parse } from '../../common/validation';
+import { AWARDS } from '../../domain/vb-awards';
 import { PROVISIONAL_MATCHES } from '../../domain/match-rating';
 import { dateStr } from '../me/presenters';
 import { LeaderboardsService } from '../scores/leaderboards.service';
@@ -59,7 +60,38 @@ export class PlayerStatsService {
       perMatch: { smashes: per(c?.smashes ?? 0), unforcedErrors: per(c?.unforced_errors ?? 0), serviceFaults: per(c?.service_faults ?? 0) },
       ranks: ranked ? await this.boards.playerRanks(id, q.sportCode, city ? { cityId: city.id, cityName: city.name, state: city.state } : null) : { city: null, state: null, india: null },
       form: await this.formOf(id, q.sportCode),
+      ...(q.sportCode === 'VOLLEYBALL' ? await this.vbCareer(id) : {}),
     };
+  }
+
+  /** V5 career block (D-186): award counts and rally-stat totals over confirmed DETAILED matches */
+  private async vbCareer(playerId: string) {
+    const ok = { matches: { status: 'CONFIRMED' } };
+    const [aw, st] = await Promise.all([
+      this.prisma.match_awards.groupBy({ by: ['award'], where: { player_id: playerId, ...ok }, _count: { _all: true } }),
+      this.prisma.vb_match_stats.aggregate({ where: { player_id: playerId, ...ok }, _sum: { kills: true, aces: true, blocks: true, digs: true, assists: true, attack_errors: true }, _count: { _all: true } }),
+    ]);
+    const awards: Record<string, number> = Object.fromEntries(AWARDS.map((a) => [a, 0]));
+    for (const a of aw) awards[a.award] = a._count._all;
+    const sum = st._sum;
+    return { awards, volleyball: { detailedMatches: st._count._all, kills: sum.kills ?? 0, aces: sum.aces ?? 0, blocks: sum.blocks ?? 0, digs: sum.digs ?? 0, assists: sum.assists ?? 0, attackErrors: sum.attack_errors ?? 0 } };
+  }
+
+  /** Home Highlights (D-186): awards of the last 14 days for me and the players I follow */
+  async highlights(user: AuthUser) {
+    const since = new Date(this.clock.now().getTime() - 14 * 86_400_000);
+    const followed = (await this.prisma.follows.findMany({ where: { user_id: user.id, target_type: 'USER' }, select: { target_id: true } })).map((f) => f.target_id);
+    const rows = await this.prisma.match_awards.findMany({
+      where: { matches: { status: 'CONFIRMED', confirmed_at: { gte: since }, sport_code: 'VOLLEYBALL' }, players: { owner_user_id: { in: [user.id, ...followed] }, deleted_at: null } },
+      include: { players: true, matches: true }, orderBy: [{ matches: { confirmed_at: 'desc' } }, { id: 'asc' }], take: 60,
+    });
+    const pub = await this.view.publicSet(rows.map((r) => r.player_id));
+    const order = AWARDS as readonly string[];
+    const items = rows.filter((r) => r.players.owner_user_id === user.id || r.matches.visibility !== 'PRIVATE')
+      .filter((r) => r.players.owner_user_id === user.id || ageOn(dateStr(r.players.dob), this.clock.now()) >= 18 || pub.has(r.player_id))
+      .sort((a, b) => b.matches.confirmed_at!.getTime() - a.matches.confirmed_at!.getTime() || order.indexOf(a.award) - order.indexOf(b.award)).slice(0, 20)
+      .map((r) => ({ matchId: r.match_id, sportCode: r.matches.sport_code, award: r.award, playerId: r.player_id, displayName: this.view.label(r.players, user.id, pub).displayName, isMine: r.players.owner_user_id === user.id, at: r.matches.confirmed_at!.toISOString() }));
+    return { items, sinceDays: 14 };
   }
 
   async form(user: AuthUser, id: string, q0: Record<string, any>) {
