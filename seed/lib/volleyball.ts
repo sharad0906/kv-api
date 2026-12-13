@@ -38,7 +38,7 @@ export async function seedVolleyball(app: INestApplicationContext, log: (m: stri
   const comps = app.get(CompetitionsService); const teams = app.get(TeamsService); const vb = app.get(VolleyballService);
   const as = (userId: string, ...roles: any[]): AuthUser => ({ id: userId, roles: roles.length ? roles : ['STUDENT'], sid: 'seed-volleyball' });
 
-  if (await prisma.competitions.findFirst({ where: { name: VB_TOURNAMENT, sport_code: SPORT } })) { log('volleyball demo data already present: nothing to do (reset the database to reseed)'); return { skipped: true }; }
+  if (await prisma.competitions.findFirst({ where: { name: VB_TOURNAMENT, sport_code: SPORT } })) { const fixed = await repairVolleyball(app, log); log('volleyball demo data already present: nothing more to do'); return { skipped: true, repaired: fixed }; }
   const kochi = await prisma.cities.findFirst({ where: { name: 'Kochi' } });
   const sneha = await prisma.users.findUnique({ where: { phone_e164: `+91${VB_LOGINS.player}` }, include: { players: { where: { is_self: true } } } });
   const coach = await prisma.users.findUnique({ where: { phone_e164: `+91${VB_LOGINS.organiser}` } });
@@ -151,7 +151,7 @@ export async function seedVolleyball(app: INestApplicationContext, log: (m: stri
   // ---------- 3. the tournament: 6 teams, 2 pools of 3, top 2 to the semi-finals ----------
   const co = as(coach.id, 'COACH'); const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
   const strength = new Map(TEAMS.map((t) => [t.name, t.strength]));
-  const league = await comps.create(co, { name: VB_TOURNAMENT, description: 'Six clubs, two pools, then semi-finals and a final. Best of 3 sets, no entry fee.', sportCode: SPORT, cityId: kochi.id, venueName: 'Maharaja\'s Indoor Courts, Ernakulam', startsOn: day(-3), endsOn: day(-1), categories: [{ category: 'TEAM', fixtureType: 'POOLS_KO', poolCount: 2, advancePerPool: 2, volleyball: { setsToWin: 2, pointsPerSet: 25 } }] });
+  const league = await comps.create(co, { name: VB_TOURNAMENT, description: 'Six clubs, two pools, then semi-finals and a final. Best of 3 sets, no entry fee.', sportCode: SPORT, cityId: kochi.id, venueName: 'Maharaja\'s Indoor Courts, Ernakulam', startsOn: day(-3), endsOn: day(-1), categories: [{ category: 'TEAM', maxEntries: 6, fixtureType: 'POOLS_KO', poolCount: 2, advancePerPool: 2, volleyball: { setsToWin: 2, pointsPerSet: 25 } }] });
   await comps.patch(co, league.id, { status: 'ENTRIES_OPEN', scorerUserIds: [scorer.userId] });
   for (const t of TEAMS) await comps.enter(mgr(t.key), league.id, { category: 'TEAM', teamId: teamId.get(t.key) });
   let fx = await comps.generate(co, league.id, { category: 'TEAM' });
@@ -173,12 +173,63 @@ export async function seedVolleyball(app: INestApplicationContext, log: (m: stri
   log(`tournament ${league.id} ${done.status}: pools -> semi-finals -> final; round-robin tables and tournament awards available`);
 
   // ---------- 4. an open tournament to join (Sneha can enter Kochi Kings) ----------
-  const open = await comps.create(co, { name: 'Kerala Volleyball Open', description: 'Round robin for saved teams of 6. Enter your team.', sportCode: SPORT, cityId: kochi.id, venueName: 'Kaloor Indoor Stadium', startsOn: day(21), endsOn: day(22), categories: [{ category: 'TEAM', fixtureType: 'ROUND_ROBIN', volleyball: { setsToWin: 2, pointsPerSet: 25 } }] });
+  const open = await comps.create(co, { name: 'Kerala Volleyball Open', description: 'Round robin for saved teams of 6. Enter your team.', sportCode: SPORT, cityId: kochi.id, venueName: 'Kaloor Indoor Stadium', startsOn: day(21), endsOn: day(22), categories: [{ category: 'TEAM', maxEntries: 8, fixtureType: 'ROUND_ROBIN', volleyball: { setsToWin: 2, pointsPerSet: 25 } }] });
   await comps.patch(co, open.id, { status: 'ENTRIES_OPEN' });
   await comps.enter(mgr('smashers'), open.id, { category: 'TEAM', teamId: teamId.get('smashers') });
 
-  const snaps = await app.get(LeaderboardsService).snapshotAll({ sportCode: SPORT });
-  log(`leaderboard snapshots: ${snaps}`);
+  await ratingSpread(app, log);
   void newId;
   return { skipped: false, friendly: f.id, live: live.id, tournament: league.id, openTournament: open.id };
+}
+
+const MIX_COURT = 'VB-MIX';
+/** In-place fix-up of an already seeded database: touches only the seeded volleyball rows. */
+export async function repairVolleyball(app: INestApplicationContext, log: (m: string) => void = () => undefined) {
+  const prisma = app.get(PrismaService); const out: string[] = [];
+  const caps: Record<string, number> = { [VB_TOURNAMENT]: 6, 'Kerala Volleyball Open': 8 };
+  for (const [name, max] of Object.entries(caps)) {
+    const r = await prisma.competition_categories.updateMany({ where: { max_entries: null, category: 'TEAM', competitions: { name, sport_code: SPORT } }, data: { max_entries: max } });
+    if (r.count) out.push(`${name}: maxEntries ${max}`);
+  }
+  if (await ratingSpread(app, log)) out.push('rating spread + weekly snapshot');
+  const live = await prisma.matches.updateMany({ where: { sport_code: SPORT, status: 'LIVE', kind: 'FRIENDLY', visibility: { not: 'PUBLIC' }, created_by_user_id: { in: (await prisma.users.findMany({ where: { phone_e164: '+919000000001' }, select: { id: true } })).map((u) => u.id) }, scorer_user_id: { not: null } }, data: { visibility: 'PUBLIC' } });
+  if (live.count) out.push('live match made PUBLIC');
+  log(`repair: ${out.join('; ') || 'nothing to fix'}`);
+  return out;
+}
+
+/** 24 mixed 6v6 friendlies (QUICK, rated) between the seeded players so ratings spread out; a snapshot dated a week ago after the first 12 so rank change shows. Marker: court VB-MIX. */
+export async function ratingSpread(app: INestApplicationContext, log: (m: string) => void = () => undefined): Promise<boolean> {
+  const prisma = app.get(PrismaService); const vb = app.get(VolleyballService); const matches = app.get(MatchesService); const rallies = app.get(RalliesService); const settle = app.get(SettleService);
+  if (await prisma.matches.count({ where: { sport_code: SPORT, court: MIX_COURT } })) return false;
+  const as = (userId: string): AuthUser => ({ id: userId, roles: ['STUDENT'], sid: 'seed-volleyball' });
+  const r = rng(77);
+  const pool: { playerId: string; userId: string; s: number }[] = [];
+  for (const t of TEAMS) {
+    const team = await prisma.teams.findFirst({ where: { name: t.name, sport_code: SPORT, deleted_at: null }, orderBy: { created_at: 'desc' }, include: { team_members: { include: { players: true }, orderBy: { sort_order: 'asc' } } } });
+    team?.team_members.forEach((m, i) => pool.push({ playerId: m.player_id!, userId: m.players!.owner_user_id, s: t.strength + (((i * 37) % 5) - 2) * 0.7 }));
+  }
+  if (pool.length < 12) return false;
+  const lb = app.get(LeaderboardsService);
+  for (let k = 0; k < 24; k++) {
+    const shuffled = [...pool].sort(() => r() - 0.5).slice(0, 12); const a = shuffled.slice(0, 6); const b = shuffled.slice(6);
+    const avg = (x: typeof a) => x.reduce((q, p) => q + p.s, 0) / x.length;
+    const aWins = r() < avg(a) / (avg(a) + avg(b));
+    const m = await vb.create(as(a[0].userId), { sportCode: SPORT, scoringMode: 'QUICK', visibility: 'PUBLIC', court: MIX_COURT, volleyball: { teamSize: 6, mode: 'ROTATION', setsToWin: 2, liberoEnabled: false }, myPlayerId: a[0].playerId, mySideNo: 1,
+      players: [...a.slice(1).map((p) => ({ sideNo: 1, role: 'STARTER', playerId: p.playerId })), ...b.map((p) => ({ sideNo: 2, role: 'STARTER', playerId: p.playerId }))] } as any);
+    await prisma.match_side_players.updateMany({ where: { match_id: m.id }, data: { status: 'ACCEPTED', parent_approval: 'NOT_REQUIRED', accepted_at: new Date() } });
+    const who = as(a[0].userId); await matches.start(who, m.id);
+    const lo = () => 12 + Math.floor(r() * 11); const three = r() < 0.35;
+    const w = (x: [number, number]): [number, number] => (aWins ? x : [x[1], x[0]]);
+    const sets: [number, number][] = three ? [w([25, lo()]), w([lo(), 25]), w([15, 6 + Math.floor(r() * 8)])] : [w([25, lo()]), w([25, lo()])];
+    for (const [x, y] of sets) for (const side of alt(x, y)) await rallies.add(who, m.id, { pointWinnerSide: side });
+    await settle.submit(who, m.id, {}); await settle.confirm(as(b[0].userId), m.id);
+    if (k === 11) {
+      await prisma.leaderboard_snapshots.deleteMany({ where: { sport_code: SPORT } });
+      await lb.snapshotAll({ sportCode: SPORT });
+      await prisma.leaderboard_snapshots.updateMany({ where: { sport_code: SPORT }, data: { taken_at: new Date(Date.now() - 7 * 86_400_000) } });
+    }
+  }
+  log('rating spread: 24 mixed friendlies, snapshot dated a week ago');
+  return true;
 }
