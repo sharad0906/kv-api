@@ -172,6 +172,8 @@ describe('coach profile, sports, credentials, payout, KYC, verification (US-COAC
     expectProblem(await ctx.http().get('/v1/admin/verifications'), 401, 'UNAUTHORIZED');
     expectProblem(await ctx.http().post(`/v1/admin/verifications/${c.coachId}/VOLLEYBALL/decision`).set(c.auth).send({ decision: 'APPROVE' }), 403, 'FORBIDDEN');
 
+    // the shared test DB accumulates SUBMITTED rows from earlier runs; a 50-item page builds every coach profile in parallel and crashes the Prisma engine, so park the old ones first
+    await ctx.prisma.coach_sports.updateMany({ where: { status: 'SUBMITTED', NOT: { coach_id: c.coachId } }, data: { status: 'DRAFT' } });
     let q: any = await ctx.http().get('/v1/admin/verifications?limit=50').set(admin.auth).expect(200);
     expectContract(q, '/admin/verifications', 'get');
     let item = q.body.items.find((i: any) => i.coach.id === c.coachId);
@@ -225,6 +227,8 @@ describe('coach profile, sports, credentials, payout, KYC, verification (US-COAC
     const notes = await ctx.prisma.notifications.findMany({ where: { user_id: c.userId } });
     expect(notes.map((n) => n.event)).toEqual(expect.arrayContaining(['COACH_VERIFIED', 'COACH_REJECTED', 'COACH_INFO_REQUESTED', 'COACH_SUSPENDED']));
 
+    // the VERIFIED list is oldest-first and each page builds 50 full coach profiles; the shared test DB holds thousands from earlier runs, so scanning it is O(history) and overloads the engine. Park them.
+    await ctx.prisma.coach_sports.updateMany({ where: { status: 'VERIFIED', NOT: { coach_id: c.coachId } }, data: { status: 'DRAFT' } });
     let found = false; let cursor: string | null = null;
     for (let page = 0; page < 200 && !found; page++) {
       const verified: any = await ctx.http().get('/v1/admin/verifications').query({ status: 'VERIFIED', limit: 50, ...(cursor ? { cursor } : {}) }).set(admin.auth).expect(200);
