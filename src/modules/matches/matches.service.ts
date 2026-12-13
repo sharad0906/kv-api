@@ -13,6 +13,7 @@ import { toE164 } from '../auth/auth.service';
 import { dateStr } from '../me/presenters';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MatchViewService, MATCH_INCLUDE } from './match-view.service';
+import { vbPatchSchema, VolleyballService } from './volleyball.service';
 
 const slotInput = z.object({
   sideNo: z.union([z.literal(1), z.literal(2)]).optional(), playerId: z.string().uuid().optional(),
@@ -33,17 +34,17 @@ const patchSchema = z.object({
   scorerMode: z.enum(['SELF', 'USER']).optional(), scorerUserId: z.string().uuid().optional(),
   court: z.string().trim().max(40).nullable().optional(), scheduledAt: z.string().datetime().nullable().optional(),
   scoringMode: z.enum(['QUICK', 'DETAILED']).optional(), visibility: z.enum(['PUBLIC', 'FOLLOWERS', 'PRIVATE']).optional(),
-});
+}).merge(vbPatchSchema);
 const inviteSchema = z.object({
-  sideNo: z.union([z.literal(1), z.literal(2)]), slotNo: z.union([z.literal(1), z.literal(2)]).optional(), playerId: z.string().uuid().optional(),
-  invitePhone: z.string().regex(/^[6-9][0-9]{9}$/).optional(), inviteName: z.string().trim().max(60).optional(),
-}).refine((s) => !!s.playerId !== !!s.invitePhone, { message: 'give playerId or invitePhone' });
+  sideNo: z.union([z.literal(1), z.literal(2)]), slotNo: z.number().int().min(1).max(14).optional(), playerId: z.string().uuid().optional(),
+  invitePhone: z.string().regex(/^[6-9][0-9]{9}$/).optional(), inviteName: z.string().trim().max(60).optional(), guestName: z.string().trim().min(1).max(60).optional(),
+}).refine((s) => [s.playerId, s.invitePhone, s.guestName].filter(Boolean).length === 1, { message: 'give playerId or invitePhone' });
 const acceptSchema = z.object({ playerId: z.string().uuid().optional(), token: z.string().min(8).max(80).optional() });
 const listSchema = z.object({ status: z.enum(['SCHEDULED', 'LIVE', 'SUBMITTED', 'CONFIRMED', 'DISPUTED', 'VOIDED']).optional(), sportCode: z.string().max(40).optional(), needsMyAction: z.enum(['true', 'false']).optional() });
 
 @Injectable()
 export class MatchesService {
-  constructor(private readonly prisma: PrismaService, private readonly clock: Clock, private readonly view: MatchViewService, private readonly notifications: NotificationsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly clock: Clock, private readonly view: MatchViewService, private readonly notifications: NotificationsService, private readonly vb: VolleyballService) {}
 
   private link(id: string) { return `whistleup://matches/${id}`; }
   private notify(userId: string, event: string, title: string, body: string, matchId: string, key: string) {
@@ -58,10 +59,17 @@ export class MatchesService {
   private isMinor(p: { dob: Date }) { return ageOn(dateStr(p.dob), this.clock.now()) < 18; }
   private mixedOk(genders: string[]) { return !(genders.length === 2 && genders[0] === genders[1] && (genders[0] === 'MALE' || genders[0] === 'FEMALE')); }
 
+  /** sport-aware validation (VB-BE-01): the sport must exist and have scoring enabled */
+  private async scoringSport(code: string) {
+    const sport = await this.prisma.sports.findUnique({ where: { code } });
+    if (!sport) throw new AppError('NOT_FOUND', 'Sport not found', 404);
+    if (!sport.scoring_enabled || (code !== 'VOLLEYBALL' && !RALLY_RULESETS[code])) throw new AppError('VALIDATION_FAILED', 'Match scoring is not available for this sport yet', 422, [{ field: 'sportCode', message: 'unsupported sport' }]);
+  }
+
   async create(user: AuthUser, raw: unknown) {
+    if ((raw as any)?.sportCode === 'VOLLEYBALL') return this.vb.create(user, raw);
     const b = parse(createSchema, raw);
-    if (!(await this.prisma.sports.findUnique({ where: { code: b.sportCode } }))) throw new AppError('NOT_FOUND', 'Sport not found', 404);
-    if (!RALLY_RULESETS[b.sportCode]) throw new AppError('VALIDATION_FAILED', 'Match scoring is not available for this sport yet', 422, [{ field: 'sportCode', message: 'unsupported sport' }]);
+    await this.scoringSport(b.sportCode);
     const per = b.category === 'SINGLES' ? 1 : 2;
     const mine = b.myPlayerId
       ? await this.prisma.players.findFirst({ where: { id: b.myPlayerId, owner_user_id: user.id, deleted_at: null } })
@@ -200,6 +208,9 @@ export class MatchesService {
       }
     }
     if (m.status !== 'SCHEDULED') throw new AppError('CONFLICT', 'Settings can only change before the match starts', 409);
+    const isVb = m.sport_code === 'VOLLEYBALL';
+    if (!isVb && (b.volleyball || b.teamNames)) throw new AppError('VALIDATION_FAILED', 'Volleyball settings apply to volleyball matches only', 422, [{ field: 'volleyball', message: 'not a volleyball match' }]);
+    if (isVb && (b.format || b.pointsPerGame || b.deuce !== undefined)) throw new AppError('VALIDATION_FAILED', 'Use volleyball{setsToWin, pointsPerSet} for volleyball matches', 422, [{ field: 'format', message: 'use volleyball settings' }]);
     if (m.kind === 'TOURNAMENT' && (b.format || b.pointsPerGame || b.deuce !== undefined)) throw new AppError('CONFLICT', 'Tournament rules are set by the category', 409);
     const data: any = {};
     if (b.format) data.format = b.format; if (b.pointsPerGame) data.points_per_game = b.pointsPerGame;
@@ -208,6 +219,7 @@ export class MatchesService {
     if (b.scheduledAt !== undefined) data.scheduled_at = b.scheduledAt ? new Date(b.scheduledAt) : null;
     if (b.scoringMode) data.scoring_mode = b.scoringMode;
     if (b.visibility) data.visibility = b.visibility;
+    if (isVb) { Object.assign(data, await this.vb.settingsPatch(m, b)); await this.vb.applyTeamNames(id, b.teamNames); }
     if (b.scorerMode === 'SELF') data.scorer_user_id = null;
     if (b.scorerMode === 'USER' || (!b.scorerMode && b.scorerUserId)) {
       if (!b.scorerUserId) throw new AppError('VALIDATION_FAILED', 'scorerUserId is required', 400, [{ field: 'scorerUserId', message: 'required' }]);
@@ -229,7 +241,11 @@ export class MatchesService {
     if (!slot) throw new AppError('CONFLICT', 'No open slot on that side', 409);
     if (slot.status === 'ACCEPTED') throw new AppError('CONFLICT', 'That slot is already accepted', 409);
     let data: any; let target: string | undefined;
-    if (b.playerId) {
+    if (b.guestName && m.sport_code !== 'VOLLEYBALL') throw new AppError('VALIDATION_FAILED', 'Guests are for volleyball friendlies only', 422, [{ field: 'guestName', message: 'not allowed' }]);
+    if (b.slotNo && b.slotNo > 2 && m.sport_code !== 'VOLLEYBALL') throw new AppError('CONFLICT', 'No open slot on that side', 409);
+    if (b.guestName) {
+      data = { player_id: null, is_guest: true, guest_name: b.guestName, status: 'ACCEPTED', parent_approval: 'NOT_REQUIRED', parent_user_id: null, invite_phone: null, invite_token: null, invite_name: null, accepted_at: this.clock.now() };
+    } else if (b.playerId) {
       const p = await this.prisma.players.findFirst({ where: { id: b.playerId, deleted_at: null } });
       if (!p) throw new AppError('NOT_FOUND', 'Player not found', 404);
       if (m.match_side_players.some((s: any) => s.player_id === p.id && s.id !== slot.id)) throw new AppError('CONFLICT', 'Player is already in this match', 409);
@@ -320,6 +336,7 @@ export class MatchesService {
     const m = await this.view.load(id);
     if (!this.view.canScore(m, user.id)) throw new AppError('FORBIDDEN', 'Only the scorer can start this match', 403);
     if (m.status !== 'SCHEDULED') throw new AppError('CONFLICT', 'The match was already started', 409);
+    if (m.sport_code === 'VOLLEYBALL') throw new AppError('CONFLICT', 'Volleyball scoring is not available yet', 409);
     const dto = await this.view.dto(m, user.id, user.roles);
     if (!dto.ready) throw new AppError('PLAYERS_PENDING', 'Waiting for every player to accept (and a parent to approve minors)', 409);
     const now = this.clock.now();

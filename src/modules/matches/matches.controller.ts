@@ -7,12 +7,13 @@ import { PlayerStatsService } from './player-stats.service';
 import { RalliesService } from './rallies.service';
 import { ScorerService } from './scorer.service';
 import { SettleService } from './settle.service';
+import { VolleyballService } from './volleyball.service';
 
 const uuid = () => new ParseUUIDPipe();
 
 @Controller()
 export class MatchesController {
-  constructor(private readonly matches: MatchesService, private readonly rallies: RalliesService, private readonly settle: SettleService, private readonly stats: PlayerStatsService, private readonly scorer: ScorerService) {}
+  constructor(private readonly matches: MatchesService, private readonly rallies: RalliesService, private readonly settle: SettleService, private readonly stats: PlayerStatsService, private readonly volleyball: VolleyballService, private readonly scorer: ScorerService) {}
 
   @Get('matches') list(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.matches.list(u, q, parsePage(q)); }
   @Put('matches/:id/public-consent') publicConsent(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.publicConsent(u, id, b); }
@@ -22,6 +23,7 @@ export class MatchesController {
   @Get('matches/:id') get(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.matches.get(u, id); }
   @Patch('matches/:id') patch(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.patch(u, id, b); }
 
+  @Put('matches/:id/lineup') lineup(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.volleyball.setLineup(u, id, b); }
   @Post('matches/:id/invites') @HttpCode(201) invite(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.addInvite(u, id, b); }
   @Post('matches/:id/invites/accept') @HttpCode(200) accept(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.accept(u, id, b); }
   @Post('matches/:id/invites/decline') @HttpCode(200) decline(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.matches.decline(u, id, b); }

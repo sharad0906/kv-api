@@ -63,7 +63,7 @@ describe('Phase 2 friendly matches: setup, scoring, undo, commentary, confirm, r
     // validation
     expectProblem(await create(a, { players: [] }), 400, 'VALIDATION_FAILED');
     expectProblem(await create(a, { players: [{ playerId: a.playerId }] }), 400, 'VALIDATION_FAILED');
-    expectProblem(await create(a, { sportCode: 'VOLLEYBALL', players: [{ playerId: b.playerId }] }), 422, 'VALIDATION_FAILED');
+    expectProblem(await create(a, { sportCode: 'FOOTBALL', players: [{ playerId: b.playerId }] }), 422, 'VALIDATION_FAILED');
     expectProblem(await create(a, { scorerMode: 'USER', scorerUserId: b.userId, players: [{ playerId: b.playerId }] }), 422, 'VALIDATION_FAILED');
   });
 

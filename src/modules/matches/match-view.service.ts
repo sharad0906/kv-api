@@ -10,6 +10,7 @@ export const MATCH_INCLUDE = {
   match_side_players: { include: { players: true }, orderBy: [{ side_no: 'asc' as const }, { slot_no: 'asc' as const }] },
   match_games: { orderBy: { game_no: 'asc' as const } },
   match_sides: true,
+  match_set_lineups: { orderBy: [{ set_no: 'asc' as const }, { side_no: 'asc' as const }, { position: 'asc' as const }] },
   match_confirmations: true,
   users_matches_scorer_user_idTousers: true,
   competitions: { select: { name: true, venue_name: true, cities: { select: { name: true } } } }, fixtures_rounds: { select: { name: true } }, play_sessions: { select: { name: true, venue: true } },
@@ -100,8 +101,9 @@ export class MatchViewService {
       pids.length ? this.prisma.player_career_stats.findMany({ where: { player_id: { in: pids }, sport_code: m.sport_code } }) : [],
     ]);
     const creator = m.created_by_user_id === viewerId;
+    const isVb = m.sport_code === 'VOLLEYBALL';
     const slots = m.match_side_players.map((s: any) => {
-      const l = s.players ? this.label(s.players, viewerId, pub) : { displayName: s.invite_name || 'Invited player', initials: (s.invite_name || 'IP').split(/\s+/).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() };
+      const l = s.is_guest ? { displayName: s.guest_name || 'Guest', initials: (s.guest_name || 'G').split(/\s+/).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() } : s.players ? this.label(s.players, viewerId, pub) : { displayName: s.invite_name || 'Invited player', initials: (s.invite_name || 'IP').split(/\s+/).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() };
       const c = career.find((x: any) => x.player_id === s.player_id);
       return {
         sideNo: s.side_no, slotNo: s.slot_no, playerId: s.player_id, displayName: l.displayName, initials: l.initials, status: s.status, parentApproval: s.parent_approval,
@@ -109,6 +111,7 @@ export class MatchViewService {
         isMine: s.players?.owner_user_id === viewerId, rating: c && c.rated_matches > 0 ? Math.round(c.rating) : null,
         invitePhoneMasked: s.invite_phone ? maskPhone(s.invite_phone) : null,
         inviteUrl: creator && s.status === 'INVITED' && s.invite_token ? `https://whistleup.app/m/${s.invite_token}` : null,
+        ...(isVb ? { role: s.role, isGuest: s.is_guest } : {}),
       };
     });
     const sides = (n: number) => m.match_sides.find((x: any) => x.side_no === n);
@@ -131,7 +134,9 @@ export class MatchViewService {
     const pendingScorer = pu ? { userId: pu.id, displayName: nameOf(pu) } : null;
     const live = ['SCHEDULED', 'LIVE'].includes(m.status);
     const effectiveVisibility = await this.effectiveVisibility(m);
-    const ready = m.match_side_players.length === (m.category === 'SINGLES' ? 2 : 4) && m.match_side_players.every((s: any) => s.status === 'ACCEPTED' && s.parent_approval !== 'PENDING' && s.parent_approval !== 'DECLINED');
+    const need = isVb ? 0 : m.category === 'SINGLES' ? 2 : 4;
+    const vbFull = !isVb || [1, 2].every((n) => m.match_side_players.filter((x: any) => x.side_no === n && x.role === 'STARTER').length === m.team_size);
+    const ready = vbFull && (isVb ? m.match_side_players.length > 0 : m.match_side_players.length === need) && m.match_side_players.every((s: any) => s.status === 'ACCEPTED' && s.parent_approval !== 'PENDING' && s.parent_approval !== 'DECLINED');
     return {
       id: m.id, kind: m.kind, competitionId: m.competition_id, competitionName: m.competitions?.name ?? null, roundName: m.fixtures_rounds?.name ?? null, sessionId: m.session_id, sessionName: m.play_sessions?.name ?? null,
       venueName: m.competitions?.venue_name ?? m.play_sessions?.venue ?? null, cityName: m.competitions?.cities?.name ?? m.users_matches_created_by_user_idTousers?.cities?.name ?? null, queuePos: m.queue_pos, pendingScorer, sportCode: m.sport_code, category: m.category, status: m.status, format: m.format, pointsPerGame: m.points_per_game,
@@ -155,6 +160,23 @@ export class MatchViewService {
         needsMyAction: canConfirm || pendingInvite || canResolve || (live && m.pending_scorer_user_id === viewerId),
       },
       createdAt: m.created_at.toISOString(),
+      ...(isVb ? { volleyball: this.vbDto(m) } : {}),
+    };
+  }
+
+  /** volleyball settings, team names and the per-set lineups (slotNo identifies the roster entry) */
+  vbDto(m: MatchRow) {
+    const sets = new Map<string, any>();
+    for (const l of m.match_set_lineups ?? []) {
+      const k = `${l.set_no}:${l.side_no}`;
+      if (!sets.has(k)) sets.set(k, { setNo: l.set_no, side: l.side_no, positions: [] });
+      const slot = m.match_side_players.find((s: any) => s.id === l.side_player_id);
+      sets.get(k).positions.push({ position: l.position, slotNo: slot?.slot_no ?? null });
+    }
+    const name = (n: number) => m.match_sides.find((x: any) => x.side_no === n)?.team_name ?? null;
+    return {
+      teamSize: m.team_size, mode: m.vb_mode, setsToWin: m.sets_to_win, pointsPerSet: m.points_per_set, decidingSetPoints: m.deciding_set_points,
+      liberoEnabled: m.libero_enabled, teamNames: { side1: name(1), side2: name(2) }, teamIds: { side1: m.match_sides.find((x: any) => x.side_no === 1)?.team_id ?? null, side2: m.match_sides.find((x: any) => x.side_no === 2)?.team_id ?? null }, lineups: [...sets.values()],
     };
   }
 
