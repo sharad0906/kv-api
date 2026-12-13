@@ -20,6 +20,7 @@ export class CompetitionsController {
   @Delete('competitions/:id/entries') @HttpCode(204) async withdraw(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query('entryId', uuid()) entryId: string) { await this.comps.withdraw(u, id, entryId); }
   @Post('competitions/:id/entries/:entryId/accept') @HttpCode(200) accept(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Param('entryId', uuid()) e: string) { return this.comps.acceptEntry(u, id, e); }
   @Post('competitions/:id/fixture') @HttpCode(201) generate(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.comps.generate(u, id, b); }
+  @Get('competitions/:id/awards') awards(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string) { return this.comps.awards(u, id); }
   @Get('competitions/:id/fixture') fixture(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.comps.fixture(u, id, q); }
 
   @Get('admin/matches/disputes') @Roles('PLATFORM_ADMIN') disputes(@CurrentUser() u: AuthUser, @Query() q: Record<string, any>) { return this.comps.disputes(u, parsePage(q)); }
