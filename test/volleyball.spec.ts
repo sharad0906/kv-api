@@ -56,7 +56,7 @@ describe('Volleyball setup, rosters, lineups and sessions (V-M1)', () => {
     // a guest can be added to an open invited slot; badminton keeps rejecting guests
     await ctx.http().post(`${S}/matches/${r.body.id}/invites`).set(o.auth).send({ sideNo: 1, guestName: 'Walk-in' }).expect(201);
     // start is not available until V-M2
-    expectProblem(await ctx.http().post(`${S}/matches/${nine.body.id}/start`).set(o.auth), 409, 'CONFLICT');
+    await ctx.http().post(`${S}/matches/${nine.body.id}/start`).set(o.auth).expect(200); // scoring is live from V-M2
   });
 
   it('lineups: PUT /matches/{id}/lineup validates positions, roles and access', async () => {

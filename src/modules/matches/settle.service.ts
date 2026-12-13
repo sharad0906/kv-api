@@ -7,6 +7,7 @@ import { PrismaService } from '../../common/prisma.service';
 import { AppError } from '../../common/problem';
 import { parse } from '../../common/validation';
 import { deriveStats, replay, Side } from '../../domain/match-rules';
+import { loadVb } from './vb-live';
 import { rateMatch, START_RATING } from '../../domain/match-rating';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CompetitionsService } from './competitions.service';
@@ -30,6 +31,9 @@ export class SettleService {
   }
   private owners(m: any, exceptUser?: string) { return [...new Set<string>(m.match_side_players.map((s: any) => s.players?.owner_user_id).filter((u: string | undefined) => u && u !== exceptUser))]; }
 
+  /** the volleyball replay shaped like the badminton state the submit code reads */
+  private async vbState(tx: any, m: any) { const st = (await loadVb(tx, m)).replay.state; return { over: st.over, winner: st.winner, sets: st.sets }; }
+
   async submit(user: AuthUser, id: string, raw: unknown) {
     const b = parse(submitSchema, raw);
     await this.prisma.$transaction(async (tx) => {
@@ -38,7 +42,8 @@ export class SettleService {
       if (!this.view.canScore(m, user.id)) throw new AppError('FORBIDDEN', 'Only the scorer can submit this match', 403);
       const rallies = await tx.rally_events.findMany({ where: { match_id: id, undone_at: null }, orderBy: { seq: 'asc' } });
       const layout = this.view.layout(m);
-      const { state } = replay(rallies.map((r: any) => r.point_winner_side as Side), this.view.rules(m), layout);
+      const isVb = m.sport_code === 'VOLLEYBALL';
+      const state: any = isVb ? await this.vbState(tx, m) : replay(rallies.map((r: any) => r.point_winner_side as Side), this.view.rules(m), layout).state;
       let winner: Side;
       if (b.resultReason === 'COMPLETED') {
         if (m.status !== 'LIVE') throw new AppError('CONFLICT', 'The match is not live', 409);
@@ -51,13 +56,14 @@ export class SettleService {
         if (b.resultReason === 'RETIREMENT' && !rallies.length) throw new AppError('CONFLICT', 'No points were played: submit a walkover', 409);
         winner = b.winnerSide;
       }
-      const stats = deriveStats(rallies.map((r: any) => ({ pointWinnerSide: r.point_winner_side, lastHitterPlayerId: r.last_hitter_player_id, serverPlayerId: r.server_player_id, shotType: r.shot_type, result: r.result })), layout);
+      // volleyball stats and awards come with V-M3; the match settles on its sets and the rating waits for that milestone
+      const stats = isVb ? [] : deriveStats(rallies.map((r: any) => ({ pointWinnerSide: r.point_winner_side, lastHitterPlayerId: r.last_hitter_player_id, serverPlayerId: r.server_player_id, shotType: r.shot_type, result: r.result })), layout);
       const all = [...layout[1], ...layout[2]];
       let pom: string | null = null;
       if (b.playerOfMatchId) { if (!all.includes(b.playerOfMatchId)) throw new AppError('VALIDATION_FAILED', 'playerOfMatchId is not a player in this match', 400, [{ field: 'playerOfMatchId', message: 'not in match' }]); pom = b.playerOfMatchId; }
       else if (rallies.length) pom = [...stats].sort((x, y) => (y.winners - y.unforcedErrors - y.serviceFaults) - (x.winners - x.unforcedErrors - x.serviceFaults) || Number(y.sideNo === winner) - Number(x.sideNo === winner))[0]?.playerId ?? null;
       const now = this.clock.now();
-      const gamesWon = (s: Side) => state.games.filter((g) => g.winnerSide === s).length;
+      const gamesWon = (s: Side) => (isVb ? state.sets : state.games).filter((g: any) => g.winnerSide === s).length;
       await tx.player_match_stats.deleteMany({ where: { match_id: id } });
       await tx.player_match_stats.createMany({ data: stats.map((s) => ({
         match_id: id, player_id: s.playerId, side_no: s.sideNo, won: s.sideNo === winner, games_won: gamesWon(s.sideNo), games_lost: gamesWon(s.sideNo === 1 ? 2 : 1), points_won: s.pointsWon, points_lost: s.pointsLost,

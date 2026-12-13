@@ -13,10 +13,11 @@ import { RalliesService } from './rallies.service';
 import { VolleyballService } from './volleyball.service';
 import { TeamsController } from './teams.controller';
 import { TeamsService } from './teams.service';
+import { VbScoringService } from './vb-scoring.service';
 import { SettleService } from './settle.service';
 
 @Module({
   imports: [ScoresModule], controllers: [MatchesController, CompetitionsController, TeamsController],
-  providers: [ScorerService, SessionsService, CompetitionsService, SelectorService, MatchViewService, MatchesService, VolleyballService, TeamsService, RalliesService, SettleService, PlayerStatsService], exports: [MatchViewService, SettleService, TeamsService],
+  providers: [ScorerService, SessionsService, CompetitionsService, SelectorService, MatchViewService, MatchesService, VolleyballService, TeamsService, RalliesService, VbScoringService, SettleService, PlayerStatsService], exports: [MatchViewService, SettleService, TeamsService],
 })
 export class MatchesModule {}

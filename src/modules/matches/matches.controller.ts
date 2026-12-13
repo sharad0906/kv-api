@@ -40,6 +40,10 @@ export class MatchesController {
 
   @Post('matches/:id/rallies') @HttpCode(201) addRally(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.rallies.add(u, id, b); }
   @Delete('matches/:id/rallies') undo(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.rallies.undo(u, id, q); }
+  @Post('matches/:id/touches') @HttpCode(201) touch(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.rallies.touch(u, id, b); }
+  @Post('matches/:id/timeouts') @HttpCode(201) timeout(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.rallies.timeout(u, id, b); }
+  @Post('matches/:id/substitutions') @HttpCode(201) substitute(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.rallies.substitute(u, id, b); }
+  @Put('matches/:id/positions') positions(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() b: unknown) { return this.volleyball.setPositions(u, id, b); }
   @Get('matches/:id/rallies/audit') audit(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Query() q: Record<string, any>) { return this.rallies.audit(u, id, parsePage(q)); }
   @Patch('matches/:id/rallies/:rallyId') editRally(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Param('rallyId', uuid()) rid: string, @Body() b: unknown) { return this.rallies.edit(u, id, rid, b); }
 

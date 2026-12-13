@@ -10,6 +10,7 @@ import { parse } from '../../common/validation';
 import { effectiveTone, Landing, LANDINGS, Line, momentLine, rallyLine } from '../../domain/commentary';
 import { applyPoint, derivePointWinner, gamePointSide, isDeuce, matchPointSide, other, replay, serverOf, Side } from '../../domain/match-rules';
 import { MatchViewService } from './match-view.service';
+import { VbScoringService } from './vb-scoring.service';
 
 const LAND = z.enum(LANDINGS);
 const SHOTS = ['SMASH', 'CLEAR', 'DROP', 'NET', 'DRIVE', 'LIFT', 'SERVE'] as const;
@@ -42,7 +43,7 @@ const snap = (r: any) => ({ gameNo: r.game_no, seq: r.seq, serverPlayerId: r.ser
 /** Scorer pad. One rally per call; the whole state is rebuilt from the non-undone rallies, so undo is exact. */
 @Injectable()
 export class RalliesService {
-  constructor(private readonly prisma: PrismaService, private readonly clock: Clock, private readonly view: MatchViewService) {}
+  constructor(private readonly prisma: PrismaService, private readonly clock: Clock, private readonly view: MatchViewService, private readonly vb: VbScoringService) {}
 
   private async lock(tx: any, id: string) { await tx.$queryRaw`SELECT id FROM matches WHERE id = ${id}::uuid FOR UPDATE`; }
 
@@ -69,9 +70,10 @@ export class RalliesService {
   }
 
   async add(user: AuthUser, id: string, raw: unknown) {
-    const b = parse(createSchema, raw);
     return this.prisma.$transaction(async (tx) => {
       const m = await this.scorable(tx, user, id);
+      if (m.sport_code === 'VOLLEYBALL') return this.vb.addRally(tx, user, m, raw);
+      const b = parse(createSchema, raw);
       const rules = this.view.rules(m); const layout = this.view.layout(m);
       const rallies = await tx.rally_events.findMany({ where: { match_id: id, undone_at: null }, orderBy: { seq: 'asc' } });
       const { state } = replay(rallies.map((r: any) => r.point_winner_side as Side), rules, layout);
@@ -125,6 +127,7 @@ export class RalliesService {
     const count = parse(z.object({ count: z.coerce.number().int().min(1).max(MAX_UNDO).default(1) }), { count: q.count || undefined }).count;
     return this.prisma.$transaction(async (tx) => {
       const m = await this.scorable(tx, user, id);
+      if (m.sport_code === 'VOLLEYBALL') return this.vb.undo(tx, user, m, count);
       const live = await tx.rally_events.findMany({ where: { match_id: id, undone_at: null }, orderBy: { seq: 'asc' } });
       if (!live.length) throw new AppError('CONFLICT', 'Nothing to undo', 409);
       const drop = live.slice(-count).reverse(); const now = this.clock.now();
@@ -138,10 +141,23 @@ export class RalliesService {
     });
   }
 
+  /** volleyball extras: the touch chain, timeouts and substitutions (same scorer rules as a rally) */
+  private vbOp(user: AuthUser, id: string, fn: (tx: any, m: any) => Promise<any>) {
+    return this.prisma.$transaction(async (tx) => {
+      const m = await this.scorable(tx, user, id);
+      if (m.sport_code !== 'VOLLEYBALL') throw new AppError('VALIDATION_FAILED', 'This is for volleyball matches only', 422, [{ field: 'matchId', message: 'not a volleyball match' }]);
+      return fn(tx, m);
+    });
+  }
+  touch(user: AuthUser, id: string, raw: unknown) { return this.vbOp(user, id, (tx, m) => this.vb.touch(tx, user, m, raw)); }
+  timeout(user: AuthUser, id: string, raw: unknown) { return this.vbOp(user, id, (tx, m) => this.vb.timeout(tx, user, m, raw)); }
+  substitute(user: AuthUser, id: string, raw: unknown) { return this.vbOp(user, id, (tx, m) => this.vb.substitute(tx, user, m, raw)); }
+
   async edit(user: AuthUser, id: string, rallyId: string, raw: unknown) {
     const b = parse(patchSchema, raw);
     return this.prisma.$transaction(async (tx) => {
       const m = await this.scorable(tx, user, id);
+      if (m.sport_code === 'VOLLEYBALL') throw new AppError('CONFLICT', 'Volleyball rallies cannot be edited: undo and score again', 409);
       const r = await tx.rally_events.findFirst({ where: { id: rallyId, match_id: id, undone_at: null } });
       if (!r) throw new AppError('NOT_FOUND', 'Rally not found', 404);
       const layout = this.view.layout(m); const all = [...layout[1], ...layout[2]];

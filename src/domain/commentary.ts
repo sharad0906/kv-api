@@ -4,12 +4,12 @@
  * caller passes tone KIND. Lines never contain player names; sides are "Side A/B".
  */
 export type Tone = 'NEUTRAL' | 'FUN' | 'KIND';
-export type Kind = 'RALLY' | 'GAME_POINT' | 'MATCH_POINT' | 'DEUCE' | 'STREAK' | 'COMEBACK' | 'GAME_END' | 'MATCH_END';
+export type Kind = 'RALLY' | 'GAME_POINT' | 'MATCH_POINT' | 'DEUCE' | 'STREAK' | 'COMEBACK' | 'GAME_END' | 'MATCH_END' | 'SET_POINT' | 'SET_END' | 'LONG_RALLY' | 'TIMEOUT' | 'SUBSTITUTION' | 'LIBERO_SWAP' | 'SIDE_SWITCH';
 export interface Line { kind: Kind; tone: Tone; en: string; hi: string }
-type Pair = [string, string];
+export type Pair = [string, string];
 type Vars = Record<string, string | number>;
 const fill = (t: string, v: Vars) => t.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
-const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+export const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
 const SHOT: Record<string, Pair> = {
   SMASH: ['smash', 'स्मैश'], CLEAR: ['clear', 'क्लियर'], DROP: ['drop shot', 'ड्रॉप शॉट'], NET: ['net shot', 'नेट शॉट'],
@@ -142,7 +142,7 @@ const MOMENTS: Record<string, Record<Tone, Pair[]>> = {
   },
 };
 const sideLabel = (s: 1 | 2): Pair => (s === 1 ? ['Side A', 'टीम A'] : ['Side B', 'टीम B']);
-const pick = (arr: Pair[], seed: string) => arr[hash(seed) % arr.length];
+export const pick = (arr: Pair[], seed: string) => arr[hash(seed) % arr.length];
 
 export interface RallyInput { landing?: string | null; shotType?: string | null; zoneRow?: string | null; zoneCol?: string | null; result?: string | null; pointWinnerSide: 1 | 2 }
 export function rallyLine(r: RallyInput, score: [number, number], tone: Tone, seed: string): Line {

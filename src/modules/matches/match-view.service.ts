@@ -5,6 +5,7 @@ import { AppError } from '../../common/problem';
 import { effectiveTone } from '../../domain/commentary';
 import { GAMES_TO_WIN, Layout, MatchFormat, replay, Rules, serverOf, gamePointSide, matchPointSide, isDeuce, Side } from '../../domain/match-rules';
 import { dateStr } from '../me/presenters';
+import { loadVb, spOf, vbLiveBlock, vbRallyExtra } from './vb-live';
 
 export const MATCH_INCLUDE = {
   match_side_players: { include: { players: true }, orderBy: [{ side_no: 'asc' as const }, { slot_no: 'asc' as const }] },
@@ -111,7 +112,7 @@ export class MatchViewService {
         isMine: s.players?.owner_user_id === viewerId, rating: c && c.rated_matches > 0 ? Math.round(c.rating) : null,
         invitePhoneMasked: s.invite_phone ? maskPhone(s.invite_phone) : null,
         inviteUrl: creator && s.status === 'INVITED' && s.invite_token ? `https://whistleup.app/m/${s.invite_token}` : null,
-        ...(isVb ? { role: s.role, isGuest: s.is_guest } : {}),
+        ...(isVb ? { role: s.role, isGuest: s.is_guest, position: s.playing_position ?? null } : {}),
       };
     });
     const sides = (n: number) => m.match_sides.find((x: any) => x.side_no === n);
@@ -182,6 +183,7 @@ export class MatchViewService {
 
   /** MatchLive from the persisted non-undone rallies */
   async liveDto(m: MatchRow, db: any = this.prisma) {
+    if (m.sport_code === 'VOLLEYBALL') return this.vbLiveDto(m, db);
     const rallies = await db.rally_events.findMany({ where: { match_id: m.id, undone_at: null }, orderBy: { seq: 'asc' } });
     const rules = this.rules(m); const layout = this.layout(m);
     const { state, infos } = replay(rallies.map((r: any) => r.point_winner_side as Side), rules, layout);
@@ -205,6 +207,30 @@ export class MatchViewService {
       gamePointSide: gamePointSide(state, rules), matchPointSide: matchPointSide(state, rules), deuce: isDeuce(state, rules),
       changeEnds: lastInfo?.changeEnds ?? null,
       lastRally: last ? this.rallyDto(last) : null, rallyCount: rallies.length, commentaryLatestSeq: lastCommentary?.seq ?? 0, updatedAt: (m.updated_at as Date).toISOString(),
+    };
+  }
+  /** volleyball: same MatchLive shape (sets as games), plus the `volleyball` block */
+  async vbLiveDto(m: MatchRow, db: any) {
+    const l = await loadVb(db, m); const st = l.replay.state; const now = this.clock.now();
+    const last = l.rallies[l.rallies.length - 1] ?? null; const lastInfo = l.replay.infos[l.replay.infos.length - 1];
+    const lastCommentary = await db.commentary_lines.findFirst({ where: { match_id: m.id, retracted_at: null }, orderBy: { seq: 'desc' } });
+    const finished = ['SUBMITTED', 'CONFIRMED'].includes(m.status);
+    const over = st.over || (finished && m.result_reason !== 'COMPLETED');
+    const games = st.sets.map((g) => ({ gameNo: g.setNo, side1: g.side1, side2: g.side2, winnerSide: g.winnerSide }));
+    if (!st.over) games.push({ gameNo: st.setNo, side1: st.score[0], side2: st.score[1], winnerSide: null });
+    const sp = !over && m.status !== 'SCHEDULED' ? spOf(m, st.serving, st.court[st.serving][0]) : null;
+    const blk = vbLiveBlock(m, l, now);
+    return {
+      matchId: m.id, status: m.status, version: m.rally_version, gameNo: st.over ? st.sets.length : st.setNo,
+      score: st.over ? { side1: st.sets[st.sets.length - 1].side1, side2: st.sets[st.sets.length - 1].side2 } : { side1: st.score[0], side2: st.score[1] },
+      gamesWon: { side1: st.setsWon[0], side2: st.setsWon[1] },
+      games: l.rallies.length || m.status !== 'SCHEDULED' ? games : [],
+      serving: over || m.status === 'SCHEDULED' ? null : { sideNo: st.serving, serverPlayerId: sp?.player_id ?? null, serverInitials: blk.serving ? blk.serving.name.replace(/[^\p{L}]/gu, '').slice(0, 2).toUpperCase() : '', serveFromRight: true },
+      matchOver: over, winnerSide: m.winner_side ?? st.winner,
+      gamePointSide: blk.setPointSide, matchPointSide: blk.matchPointSide, deuce: false,
+      changeEnds: lastInfo?.changeEnds ?? (lastInfo?.setEnded && !lastInfo.matchEnded ? 'GAME_END' : null),
+      lastRally: last ? { ...this.rallyDto(last), ...vbRallyExtra(last) } : null, rallyCount: l.rallies.length, commentaryLatestSeq: lastCommentary?.seq ?? 0, updatedAt: (m.updated_at as Date).toISOString(),
+      volleyball: blk,
     };
   }
   rallyDto(r: any) {

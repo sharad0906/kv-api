@@ -7,7 +7,7 @@ import { newId } from '../../common/ids';
 import { PrismaService } from '../../common/prisma.service';
 import { AppError } from '../../common/problem';
 import { parse } from '../../common/validation';
-import { formatOf, lineupErrors, maxSets, resolveSetup, rosterErrors, VbResolved, VbRole } from '../../domain/volleyball';
+import { formatOf, lineupErrors, maxSets, POSITIONS, positionError, resolveSetup, rosterErrors, VbResolved, VbRole } from '../../domain/volleyball';
 import { toE164 } from '../auth/auth.service';
 import { dateStr } from '../me/presenters';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -26,7 +26,7 @@ export const vbPatchSchema = z.object({ volleyball: z.object(settingsShape).part
 const playerInput = z.object({
   sideNo: z.union([z.literal(1), z.literal(2)]), role: z.enum(['STARTER', 'BENCH', 'LIBERO']).default('STARTER'),
   playerId: z.string().uuid().optional(), invitePhone: z.string().regex(/^[6-9][0-9]{9}$/).optional(), inviteName: z.string().trim().max(60).optional(),
-  guestName: z.string().trim().min(1).max(60).optional(),
+  guestName: z.string().trim().min(1).max(60).optional(), position: z.enum(POSITIONS).nullable().optional(),
 }).refine((s) => [s.playerId, s.invitePhone, s.guestName].filter(Boolean).length === 1, { message: 'give exactly one of playerId, invitePhone, guestName' });
 const createSchema = z.object({
   sportCode: z.literal('VOLLEYBALL'),
@@ -40,6 +40,7 @@ const createSchema = z.object({
   court: z.string().trim().max(40).optional(), scheduledAt: z.string().datetime().optional(),
   scoringMode: z.enum(['QUICK', 'DETAILED']).optional(), visibility: z.enum(['PUBLIC', 'FOLLOWERS', 'PRIVATE']).optional(),
 }).passthrough();
+const positionsSchema = z.object({ positions: z.array(z.object({ sideNo: z.union([z.literal(1), z.literal(2)]), slotNo: z.number().int().min(1).max(14), position: z.enum(POSITIONS).nullable() })).min(1).max(28) });
 const lineupSchema = z.object({
   setNo: z.number().int().min(1).max(5), side: z.union([z.literal(1), z.literal(2)]),
   positions: z.array(z.object({ position: z.number().int().min(1).max(6), slotNo: z.number().int().min(1).max(14) })).max(6),
@@ -90,8 +91,9 @@ export class VolleyballService {
     if (teamOf.size === 2 && teamOf.get(1).id === teamOf.get(2).id) throw bad('sides', 'The two sides are the same team');
     const entries: any[] = [];
     if (!teamOf.has(b.mySideNo)) entries.push({ sideNo: b.mySideNo, role: b.myRole as VbRole, playerId: mine.id, me: true });
-    for (const [sideNo, t] of teamOf) for (const m of t.team_members) entries.push({ sideNo, role: m.role as VbRole, ...(m.is_guest ? { guestName: m.guest_name } : { playerId: m.player_id }) });
+    for (const [sideNo, t] of teamOf) for (const m of t.team_members) entries.push({ sideNo, role: m.role as VbRole, position: m.playing_position, ...(m.is_guest ? { guestName: m.guest_name } : { playerId: m.player_id }) });
     entries.push(...b.players);
+    for (const e of entries) { const pe = positionError(e.role, e.position); if (pe) throw bad('players.position', pe); }
     for (const side of [1, 2]) {
       const errs = rosterErrors(entries.filter((e) => e.sideNo === side).map((e) => e.role), v.teamSize, v.liberoEnabled);
       if (errs.length) throw bad('players', `Side ${side} ${errs[0]}`);
@@ -112,7 +114,7 @@ export class VolleyballService {
     for (const side of [1, 2] as const) {
       const sorted = entries.filter((e) => e.sideNo === side).map((e, i) => ({ e, i })).sort((x, y) => order[x.e.role as VbRole] - order[y.e.role as VbRole] || x.i - y.i);
       sorted.forEach(({ e }, k) => {
-        const base = { id: newId(), side_no: side, slot_no: k + 1, role: e.role };
+        const base = { id: newId(), side_no: side, slot_no: k + 1, role: e.role, playing_position: e.position ?? (e.role === 'LIBERO' ? 'LIBERO' : null) };
         if (e.guestName) rows.push({ ...base, is_guest: true, guest_name: e.guestName, status: 'ACCEPTED', parent_approval: 'NOT_REQUIRED', accepted_at: this.clock.now() });
         else if (e.invitePhone) rows.push({ ...base, status: 'INVITED', invite_phone: toE164(e.invitePhone), invite_name: e.inviteName ?? null, invite_token: randomBytes(12).toString('base64url') });
         else {
@@ -137,7 +139,7 @@ export class VolleyballService {
     for (const sd of b.sides.filter((x) => x.saveAsTeam)) {
       const side = entries.filter((e) => e.sideNo === sd.sideNo);
       if (side.some((e) => e.invitePhone)) throw bad('sides', 'A team can only hold players and guests: invite phone numbers are not saved');
-      const t = await this.teams.make(user, { name: sd.saveAsTeam!.name, sportCode: 'VOLLEYBALL', members: side.map((e) => ({ role: e.role, ...(e.guestName ? { guestName: e.guestName } : { playerId: e.playerId }) })) });
+      const t = await this.teams.make(user, { name: sd.saveAsTeam!.name, sportCode: 'VOLLEYBALL', members: side.map((e) => ({ role: e.role, position: e.position, ...(e.guestName ? { guestName: e.guestName } : { playerId: e.playerId }) })) });
       teamIds[sd.sideNo] = t.id; names[sd.sideNo] ??= t.name;
     }
     const id = newId();
@@ -197,10 +199,29 @@ export class VolleyballService {
       if (p.slot.role === 'LIBERO') throw bad('positions', 'The libero is not part of the starting six');
       if (b.setNo === 1 && p.slot.role !== 'STARTER') throw bad('positions', 'Set 1 is played by the starters');
     }
+    if (m.status === 'LIVE' && await this.prisma.rally_events.count({ where: { match_id: id, game_no: b.setNo, undone_at: null } })) throw new AppError('CONFLICT', 'That set has already started: the lineup is locked', 409);
     await this.prisma.$transaction([
       this.prisma.match_set_lineups.deleteMany({ where: { match_id: id, set_no: b.setNo, side_no: b.side } }),
       this.prisma.match_set_lineups.createMany({ data: picked.map((p) => ({ match_id: id, set_no: b.setNo, side_no: b.side, position: p.position, side_player_id: p.slot.id })) }),
     ]);
+    return this.view.dto(await this.view.load(id), user.id, user.roles);
+  }
+
+  /** VB-BE-14: PUT /matches/{id}/positions, playing positions per match (D-182), informational only */
+  async setPositions(user: AuthUser, id: string, raw: unknown) {
+    const b = parse(positionsSchema, raw);
+    const m = await this.view.load(id);
+    if (!(await this.view.canView(m, user.id)) && !this.view.isAdmin(user.roles)) throw new AppError('NOT_FOUND', 'Match not found', 404);
+    if (m.sport_code !== 'VOLLEYBALL') throw bad('matchId', 'Playing positions exist for volleyball matches only');
+    if (m.created_by_user_id !== user.id && !this.view.canScore(m, user.id) && !this.view.isAdmin(user.roles)) throw new AppError('FORBIDDEN', 'Only the organiser or scorer can set positions', 403);
+    if (!['SCHEDULED', 'LIVE'].includes(m.status)) throw new AppError('CONFLICT', 'The match is over', 409);
+    const upd = b.positions.map((p) => {
+      const s = m.match_side_players.find((x: any) => x.side_no === p.sideNo && x.slot_no === p.slotNo);
+      if (!s) throw bad('positions', `Slot ${p.slotNo} is not on side ${p.sideNo}`);
+      const e = positionError(s.role, p.position); if (e) throw bad('positions', e);
+      return this.prisma.match_side_players.update({ where: { id: s.id }, data: { playing_position: p.position } });
+    });
+    await this.prisma.$transaction(upd);
     return this.view.dto(await this.view.load(id), user.id, user.roles);
   }
 }
