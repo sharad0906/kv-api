@@ -4,6 +4,9 @@ import badges from '../data/badges.json';
 import config from '../data/config.json';
 import sports from '../data/sports.json';
 
+/** sports with match scoring (CC-31); mirrors migration 0015 */
+const SCORING_SPORTS = ['BADMINTON', 'VOLLEYBALL'];
+
 const NS = '6f1c2f0e-6d5b-4d34-9a57-0c1f9a3b7e11'; // fixed namespace -> stable city ids across environments
 
 export const CITIES = [
@@ -25,7 +28,7 @@ export async function seedReference(prisma: PrismaClient) {
   for (const s of sports.sports as any[]) {
     const data = {
       name: s.name, name_hi: s.nameHi ?? null, abbr: s.abbr, color: s.color, sort_order: s.sortOrder,
-      enabled: s.enabled ?? true, venue_types: s.venueTypes ?? [], attributes: s.attributes ?? [], updated_at: new Date(),
+      enabled: s.enabled ?? true, scoring_enabled: SCORING_SPORTS.includes(s.code), venue_types: s.venueTypes ?? [], attributes: s.attributes ?? [], updated_at: new Date(),
     };
     await prisma.sports.upsert({ where: { code: s.code }, update: data, create: { code: s.code, ...data } });
     const codes: string[] = [];

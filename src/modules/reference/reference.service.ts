@@ -77,6 +77,7 @@ export class ReferenceService {
       color: s.color,
       sortOrder: s.sort_order,
       enabled: s.enabled,
+      scoringEnabled: s.scoring_enabled,
       venueTypes: s.venue_types,
       skills: s.sport_skills.map((k) => ({ code: k.code, label: k.label, sortOrder: k.sort_order, optional: k.optional })),
       attributes: s.attributes,
