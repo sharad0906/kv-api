@@ -477,7 +477,7 @@ model payments {
   coaches            coaches         @relation(fields: [coach_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   enrolments         enrolments?     @relation(fields: [enrolment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users              users           @relation(fields: [payer_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  payout_items       payout_items[] @ignore
+  payout_items       payout_items[]  @ignore
   refunds            refunds[]
 
   @@index([coach_id, captured_at], map: "payments_coach_captured")
@@ -559,6 +559,8 @@ model player_sports {
 }
 
 model players {
+  vb_match_stats                                           vb_match_stats[]
+  match_awards                                             match_awards[]
   id                                                       String                      @id @db.Uuid
   owner_user_id                                            String                      @db.Uuid
   is_self                                                  Boolean
@@ -1062,6 +1064,8 @@ model match_sides {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model matches {
+  vb_match_stats                                             vb_match_stats[]
+  match_awards                                               match_awards[]
   id                                                         String                @id @db.Uuid
   kind                                                       String                @default("FRIENDLY")
   competition_id                                             String?               @db.Uuid
@@ -1755,4 +1759,44 @@ enum verification_status {
   VERIFIED
   REJECTED
   SUSPENDED
+}
+
+model vb_match_stats {
+  match_id             String  @db.Uuid
+  player_id            String  @db.Uuid
+  side_no              Int     @db.SmallInt
+  slot_no              Int     @db.SmallInt
+  is_libero            Boolean @default(false)
+  rallies              Int     @default(0)
+  kills                Int     @default(0)
+  attack_errors        Int     @default(0)
+  aces                 Int     @default(0)
+  service_errors       Int     @default(0)
+  blocks               Int     @default(0)
+  digs                 Int     @default(0)
+  assists              Int     @default(0)
+  ball_handling_errors Int     @default(0)
+  net_faults           Int     @default(0)
+  reception_perfect    Int     @default(0)
+  reception_errors     Int     @default(0)
+  matches              matches @relation(fields: [match_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  players              players @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([match_id, player_id])
+  @@index([player_id], map: "vb_match_stats_player_idx")
+}
+
+model match_awards {
+  id         String   @id @db.Uuid
+  match_id   String   @db.Uuid
+  award      String
+  player_id  String   @db.Uuid
+  side_no    Int      @db.SmallInt
+  score      Decimal  @db.Decimal(8, 3)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  matches    matches  @relation(fields: [match_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  players    players  @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([match_id, award])
+  @@index([player_id, created_at(sort: Desc)], map: "match_awards_player_idx")
 }

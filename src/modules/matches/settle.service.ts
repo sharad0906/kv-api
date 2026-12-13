@@ -8,6 +8,8 @@ import { AppError } from '../../common/problem';
 import { parse } from '../../common/validation';
 import { deriveStats, replay, Side } from '../../domain/match-rules';
 import { loadVb } from './vb-live';
+import { vbSettle } from './vb-settle';
+import { vbRateable } from '../../domain/volleyball';
 import { rateMatch, START_RATING } from '../../domain/match-rating';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CompetitionsService } from './competitions.service';
@@ -56,15 +58,23 @@ export class SettleService {
         if (b.resultReason === 'RETIREMENT' && !rallies.length) throw new AppError('CONFLICT', 'No points were played: submit a walkover', 409);
         winner = b.winnerSide;
       }
-      // volleyball stats and awards come with V-M3; the match settles on its sets and the rating waits for that milestone
-      const stats = isVb ? [] : deriveStats(rallies.map((r: any) => ({ pointWinnerSide: r.point_winner_side, lastHitterPlayerId: r.last_hitter_player_id, serverPlayerId: r.server_player_id, shotType: r.shot_type, result: r.result })), layout);
-      const all = [...layout[1], ...layout[2]];
+      // volleyball (V4/V5): per-player stats for rating and career, plus DETAILED rally stats and awards
+      const vbd = isVb ? await vbSettle(tx, m, winner) : null;
+      const stats = vbd ? [] : deriveStats(rallies.map((r: any) => ({ pointWinnerSide: r.point_winner_side, lastHitterPlayerId: r.last_hitter_player_id, serverPlayerId: r.server_player_id, shotType: r.shot_type, result: r.result })), layout);
+      const all = vbd ? vbd.players.map((p) => p.playerId) : [...layout[1], ...layout[2]];
       let pom: string | null = null;
       if (b.playerOfMatchId) { if (!all.includes(b.playerOfMatchId)) throw new AppError('VALIDATION_FAILED', 'playerOfMatchId is not a player in this match', 400, [{ field: 'playerOfMatchId', message: 'not in match' }]); pom = b.playerOfMatchId; }
+      else if (vbd) pom = vbd.mvpPlayerId;
       else if (rallies.length) pom = [...stats].sort((x, y) => (y.winners - y.unforcedErrors - y.serviceFaults) - (x.winners - x.unforcedErrors - x.serviceFaults) || Number(y.sideNo === winner) - Number(x.sideNo === winner))[0]?.playerId ?? null;
       const now = this.clock.now();
       const gamesWon = (s: Side) => (isVb ? state.sets : state.games).filter((g: any) => g.winnerSide === s).length;
       await tx.player_match_stats.deleteMany({ where: { match_id: id } });
+      if (vbd) {
+        await tx.vb_match_stats.deleteMany({ where: { match_id: id } }); await tx.match_awards.deleteMany({ where: { match_id: id } });
+        await tx.player_match_stats.createMany({ data: vbd.pms });
+        if (vbd.vbRows.length) await tx.vb_match_stats.createMany({ data: vbd.vbRows });
+        if (vbd.awards.length) await tx.match_awards.createMany({ data: vbd.awards.map((a) => ({ ...a, created_at: now })) });
+      }
       await tx.player_match_stats.createMany({ data: stats.map((s) => ({
         match_id: id, player_id: s.playerId, side_no: s.sideNo, won: s.sideNo === winner, games_won: gamesWon(s.sideNo), games_lost: gamesWon(s.sideNo === 1 ? 2 : 1), points_won: s.pointsWon, points_lost: s.pointsLost,
         winners: s.winners, smashes: s.smashes, unforced_errors: s.unforcedErrors, forced_errors: s.forcedErrors, service_faults: s.serviceFaults, longest_streak: s.longestStreak,
@@ -157,11 +167,17 @@ export class SettleService {
   /** CONFIRMED: rate (unless walkover / unrated), then recompute career stats of every player. */
   private async finalise(tx: any, m: any, rate: boolean) {
     const now = this.clock.now();
-    const rated = rate && m.result_reason !== 'WALKOVER';
+    const rated = rate && m.result_reason !== 'WALKOVER' && (m.sport_code !== 'VOLLEYBALL' || (await this.vbRated(tx, m)));
     await tx.matches.update({ where: { id: m.id }, data: { status: 'CONFIRMED', confirmed_at: now, rated, updated_at: now } });
     await this.competitions.onMatchConfirmed(tx, m);
     if (!rated) return;
     await this.rate(tx, m);
+  }
+
+  /** D-166/D-168: N <= 6 only, guests never count; a side needs 2 rated players when N > 2 (else 1) */
+  private async vbRated(tx: any, m: any) {
+    const ids = (await tx.player_match_stats.findMany({ where: { match_id: m.id }, select: { side_no: true } })).map((x: any) => x.side_no);
+    return vbRateable(m.team_size, [ids.filter((n: number) => n === 1).length, ids.filter((n: number) => n === 2).length]);
   }
 
   /** Replays every rated, confirmed match in confirmation order from the start rating (used after demo data is cleaned). */
@@ -187,7 +203,7 @@ export class SettleService {
       ratedMatches: side(n).map((s: any) => careers.find((c: any) => c.player_id === s.player_id)?.rated_matches ?? 0),
     });
     const w = m.winner_side as 1 | 2;
-    const res = rateMatch(input(1), input(2), w, games.map((g: any) => ({ winnerPts: w === 1 ? g.side1_points : g.side2_points, loserPts: w === 1 ? g.side2_points : g.side1_points })), m.points_per_game);
+    const res = rateMatch(input(1), input(2), w, games.map((g: any) => ({ winnerPts: w === 1 ? g.side1_points : g.side2_points, loserPts: w === 1 ? g.side2_points : g.side1_points })), (m.sport_code === 'VOLLEYBALL' ? m.points_per_set : m.points_per_game));
     const after = new Map<string, number>();
     for (const n of [1, 2] as const) {
       const r = n === 1 ? res.side1 : res.side2;
