@@ -6,13 +6,13 @@ import { newId } from '../../common/ids';
 import { PrismaService } from '../../common/prisma.service';
 import { AppError } from '../../common/problem';
 import { parse } from '../../common/validation';
-import { MAX_BENCH, MAX_TEAM } from '../../domain/volleyball';
+import { MAX_BENCH, MAX_TEAM, POSITIONS, positionError } from '../../domain/volleyball';
 import { dateStr } from '../me/presenters';
 import { MatchViewService } from './match-view.service';
 
 const member = z.object({
   playerId: z.string().uuid().optional(), guestName: z.string().trim().min(1).max(60).optional(),
-  role: z.enum(['STARTER', 'BENCH', 'LIBERO']).default('STARTER'), jerseyNo: z.number().int().min(0).max(99).optional(),
+  role: z.enum(['STARTER', 'BENCH', 'LIBERO']).default('STARTER'), jerseyNo: z.number().int().min(0).max(99).optional(), position: z.enum(POSITIONS).nullable().optional(),
 }).refine((m) => !!m.playerId !== !!m.guestName, { message: 'give playerId or guestName' });
 const createSchema = z.object({ name: z.string().trim().min(2).max(40), sportCode: z.string().max(40).default('VOLLEYBALL'), members: z.array(member).max(MAX_TEAM + MAX_BENCH + 1).default([]) });
 const patchSchema = z.object({ name: z.string().trim().min(2).max(40).optional(), members: z.array(member).max(MAX_TEAM + MAX_BENCH + 1).optional() });
@@ -27,6 +27,7 @@ export class TeamsService {
     if (n('BENCH') > MAX_BENCH) throw new AppError('VALIDATION_FAILED', `At most ${MAX_BENCH} on the bench`, 422, [{ field: 'members', message: 'too many bench players' }]);
     if (n('LIBERO') > 1) throw new AppError('VALIDATION_FAILED', 'At most 1 libero', 422, [{ field: 'members', message: 'too many liberos' }]);
     if (n('STARTER') > MAX_TEAM) throw new AppError('VALIDATION_FAILED', `At most ${MAX_TEAM} starters`, 422, [{ field: 'members', message: 'too many starters' }]);
+    for (const m of ms) { const e = positionError(m.role, m.position); if (e) throw new AppError('VALIDATION_FAILED', e, 422, [{ field: 'members.position', message: e }]); }
     const ids = ms.map((m) => m.playerId).filter(Boolean) as string[];
     if (new Set(ids).size !== ids.length) throw new AppError('VALIDATION_FAILED', 'A player appears twice', 400, [{ field: 'members', message: 'duplicate player' }]);
     const ps = await this.prisma.players.findMany({ where: { id: { in: ids }, deleted_at: null } });
@@ -34,7 +35,7 @@ export class TeamsService {
     for (const p of ps) if (p.owner_user_id !== user.id && ageOn(dateStr(p.dob), this.clock.now()) < 18) throw new AppError('VALIDATION_FAILED', "Another family's minor cannot be added to a team", 422, [{ field: 'members', message: 'minor not yours' }]);
   }
   private rows(teamId: string, ms: z.infer<typeof member>[], from = 0) {
-    return ms.map((m, i) => ({ id: newId(), team_id: teamId, player_id: m.playerId ?? null, is_guest: !!m.guestName, guest_name: m.guestName ?? null, role: m.role, jersey_no: m.jerseyNo ?? null, sort_order: from + i + 1 }));
+    return ms.map((m, i) => ({ id: newId(), team_id: teamId, player_id: m.playerId ?? null, is_guest: !!m.guestName, guest_name: m.guestName ?? null, role: m.role, jersey_no: m.jerseyNo ?? null, playing_position: m.position ?? (m.role === 'LIBERO' ? 'LIBERO' : null), sort_order: from + i + 1 }));
   }
 
   async dto(t: any, viewerId: string) {
@@ -46,7 +47,7 @@ export class TeamsService {
       counts: { starters: ms.filter((m: any) => m.role === 'STARTER').length, bench: ms.filter((m: any) => m.role === 'BENCH').length, libero: ms.filter((m: any) => m.role === 'LIBERO').length },
       members: ms.map((m: any) => {
         const l = m.is_guest ? { displayName: m.guest_name, initials: m.guest_name.split(/\s+/).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() } : this.view.label(m.players, viewerId, pub);
-        return { id: m.id, playerId: m.player_id, isGuest: m.is_guest, displayName: l.displayName, initials: l.initials, role: m.role, jerseyNo: m.jersey_no, order: m.sort_order, isMine: m.players?.owner_user_id === viewerId };
+        return { id: m.id, playerId: m.player_id, isGuest: m.is_guest, displayName: l.displayName, initials: l.initials, role: m.role, jerseyNo: m.jersey_no, position: m.playing_position ?? null, order: m.sort_order, isMine: m.players?.owner_user_id === viewerId };
       }),
     };
   }
@@ -102,7 +103,7 @@ export class TeamsService {
   }
   async addMember(user: AuthUser, id: string, raw: unknown) {
     const m = parse(member, raw); const t = await this.mine(user, id);
-    const all = [...t.team_members.map((x: any) => ({ playerId: x.player_id ?? undefined, guestName: x.guest_name ?? undefined, role: x.role })), m] as any[];
+    const all = [...t.team_members.map((x: any) => ({ playerId: x.player_id ?? undefined, guestName: x.guest_name ?? undefined, role: x.role, position: x.playing_position })), m] as any[];
     if (m.playerId && t.team_members.some((x: any) => x.player_id === m.playerId)) throw new AppError('CONFLICT', 'Already in the team', 409);
     await this.checkMembers(user, all);
     await this.prisma.team_members.createMany({ data: this.rows(id, [m], Math.max(0, ...t.team_members.map((x: any) => x.sort_order))) });

@@ -2,6 +2,16 @@
 export type VbMode = 'ROTATION' | 'FIXED';
 export type VbRole = 'STARTER' | 'BENCH' | 'LIBERO';
 
+/** D-182: playing positions, informational and optional, separate from the roster role */
+export const POSITIONS = ['SETTER', 'OUTSIDE_HITTER', 'MIDDLE_BLOCKER', 'OPPOSITE', 'DEFENSIVE_SPECIALIST', 'LIBERO'] as const;
+export type VbPosition = (typeof POSITIONS)[number];
+/** the LIBERO position belongs to the libero role and the other way round */
+export function positionError(role: VbRole, position?: string | null): string | null {
+  if (!position) return null;
+  if (position === 'LIBERO' && role !== 'LIBERO') return 'The LIBERO position needs the libero role';
+  if (role === 'LIBERO' && position !== 'LIBERO') return 'A libero plays the LIBERO position';
+  return null;
+}
 export const MAX_TEAM = 9;
 export const MAX_BENCH = 4;
 /** court positions 1..6; the back row is 1, 5, 6 (position 1 serves) */

@@ -870,6 +870,7 @@ model users {
   follows                                                   follows[]
   match_confirmations                                       match_confirmations[]
   match_side_players                                        match_side_players[]
+  match_timeouts                                            match_timeouts[]
   matches_matches_created_by_user_idTousers                 matches[]             @relation("matches_created_by_user_idTousers")
   matches_matches_disputed_by_user_idTousers                matches[]             @relation("matches_disputed_by_user_idTousers")
   matches_matches_pending_scorer_byTousers                  matches[]             @relation("matches_pending_scorer_byTousers")
@@ -884,6 +885,7 @@ model users {
   players                                                   players[]
   rally_audit_log                                           rally_audit_log[]
   rally_events                                              rally_events[]
+  rally_touches                                             rally_touches[]
   refresh_tokens                                            refresh_tokens[]
   refunds                                                   refunds[]
   reports                                                   reports[]
@@ -1032,6 +1034,7 @@ model match_side_players {
   role                                                                           String                @default("STARTER")
   is_guest                                                                       Boolean               @default(false)
   guest_name                                                                     String?
+  playing_position                                                               String?
   match_set_lineups                                                              match_set_lineups[]
   matches                                                                        matches               @relation(fields: [match_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   users                                                                          users?                @relation(fields: [parent_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1115,6 +1118,7 @@ model matches {
   match_side_players                                         match_side_players[]
   match_sides                                                match_sides[]
   match_substitutions                                        match_substitutions[]
+  match_timeouts                                             match_timeouts[]
   competitions                                               competitions?         @relation(fields: [competition_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "matches_competition_fk")
   users_matches_created_by_user_idTousers                    users                 @relation("matches_created_by_user_idTousers", fields: [created_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users_matches_disputed_by_user_idTousers                   users?                @relation("matches_disputed_by_user_idTousers", fields: [disputed_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1134,6 +1138,7 @@ model matches {
   player_match_stats                                         player_match_stats[]
   rally_audit_log                                            rally_audit_log[]
   rally_events                                               rally_events[]
+  rally_touches                                              rally_touches[]
   rating_history                                             rating_history[]
 
   @@index([created_by_user_id, created_at(sort: Desc)], map: "matches_creator_idx")
@@ -1228,6 +1233,7 @@ model rally_events {
   dig_player_id                                       String?            @db.Uuid
   reception_quality                                   Int?               @db.SmallInt
   rotation                                            Json?
+  vb                                                  Json?
   commentary_lines                                    commentary_lines[]
   rally_audit_log                                     rally_audit_log[]
   players_rally_events_actor_player_idToplayers       players?           @relation("rally_events_actor_player_idToplayers", fields: [actor_player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1237,6 +1243,7 @@ model rally_events {
   players_rally_events_last_hitter_player_idToplayers players?           @relation("rally_events_last_hitter_player_idToplayers", fields: [last_hitter_player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   matches                                             matches            @relation(fields: [match_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   players_rally_events_server_player_idToplayers      players?           @relation("rally_events_server_player_idToplayers", fields: [server_player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rally_touches                                       rally_touches[]
 
   @@unique([match_id, seq])
 }
@@ -1473,6 +1480,7 @@ model match_substitutions {
   at_rally                                                                      Int                @default(0)
   is_libero                                                                     Boolean            @default(false)
   created_at                                                                    DateTime           @default(now()) @db.Timestamptz(6)
+  undone_at                                                                     DateTime?          @db.Timestamptz(6)
   match_side_players_match_substitutions_in_side_player_idTomatch_side_players  match_side_players @relation("match_substitutions_in_side_player_idTomatch_side_players", fields: [in_side_player_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   matches                                                                       matches            @relation(fields: [match_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   match_side_players_match_substitutions_out_side_player_idTomatch_side_players match_side_players @relation("match_substitutions_out_side_player_idTomatch_side_players", fields: [out_side_player_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -1482,17 +1490,18 @@ model match_substitutions {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model team_members {
-  id         String   @id @db.Uuid
-  team_id    String   @db.Uuid
-  player_id  String?  @db.Uuid
-  is_guest   Boolean  @default(false)
-  guest_name String?
-  role       String   @default("STARTER")
-  jersey_no  Int?     @db.SmallInt
-  sort_order Int      @default(0)
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  players    players? @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  teams      teams    @relation(fields: [team_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id               String   @id @db.Uuid
+  team_id          String   @db.Uuid
+  player_id        String?  @db.Uuid
+  is_guest         Boolean  @default(false)
+  guest_name       String?
+  role             String   @default("STARTER")
+  jersey_no        Int?     @db.SmallInt
+  sort_order       Int      @default(0)
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  playing_position String?
+  players          players? @relation(fields: [player_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  teams            teams    @relation(fields: [team_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([team_id, sort_order], map: "team_members_team_idx")
 }
@@ -1512,6 +1521,42 @@ model teams {
   cities              cities?               @relation(fields: [city_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users               users                 @relation(fields: [owner_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   sports              sports                @relation(fields: [sport_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model match_timeouts {
+  id          String   @id @db.Uuid
+  match_id    String   @db.Uuid
+  set_no      Int      @db.SmallInt
+  side_no     Int      @db.SmallInt
+  score_side1 Int      @db.SmallInt
+  score_side2 Int      @db.SmallInt
+  created_by  String   @db.Uuid
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  users       users    @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  matches     matches  @relation(fields: [match_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([match_id, set_no], map: "match_timeouts_match_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model rally_touches {
+  id           String        @id @db.Uuid
+  match_id     String        @db.Uuid
+  rally_id     String?       @db.Uuid
+  seq          Int
+  type         String
+  side_no      Int           @db.SmallInt
+  slot_no      Int           @db.SmallInt
+  created_by   String        @db.Uuid
+  created_at   DateTime      @default(now()) @db.Timestamptz(6)
+  undone_at    DateTime?     @db.Timestamptz(6)
+  users        users         @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  matches      matches       @relation(fields: [match_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  rally_events rally_events? @relation(fields: [rally_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([match_id, seq])
+  @@index([rally_id], map: "rally_touches_rally_idx")
 }
 
 enum attendance_source {
@@ -1711,5 +1756,3 @@ enum verification_status {
   REJECTED
   SUSPENDED
 }
-
-
