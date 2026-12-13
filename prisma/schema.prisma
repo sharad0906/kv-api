@@ -193,6 +193,7 @@ model chat_messages {
 }
 
 model chat_threads {
+  participant_user_ids                         String[]        @default([]) @db.Uuid
   id                                           String          @id @db.Uuid
   coach_id                                     String          @db.Uuid
   member_user_id                               String          @db.Uuid
@@ -453,6 +454,7 @@ model notifications {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model payments {
+  on_behalf_of_user_id String? @db.Uuid
   id                 String          @id @db.Uuid
   payer_user_id      String          @db.Uuid
   purpose            payment_purpose
@@ -559,6 +561,7 @@ model player_sports {
 }
 
 model players {
+  user_id                                                  String?                     @db.Uuid
   vb_match_stats                                           vb_match_stats[]
   match_awards                                             match_awards[]
   id                                                       String                      @id @db.Uuid
@@ -852,6 +855,8 @@ model users {
   lat                                                       Decimal?              @db.Decimal(5, 2)
   lng                                                       Decimal?              @db.Decimal(5, 2)
   player_only                                               Boolean               @default(false)
+  age_status                                                String                @default("ADULT")
+  age_declared_adult                                        Boolean?
   academies                                                 academies[]
   academy_invites_sent                                      academy_invites[]
   attendance                                                attendance[]
@@ -1806,4 +1811,32 @@ model match_awards {
 
   @@unique([match_id, award])
   @@index([player_id, created_at(sort: Desc)], map: "match_awards_player_idx")
+}
+
+model parent_links {
+  id             String    @id @db.Uuid
+  teen_user_id   String    @db.Uuid
+  parent_user_id String    @db.Uuid
+  status         String
+  consent_version String
+  created_at     DateTime  @default(now()) @db.Timestamptz(6)
+  revoked_at     DateTime? @db.Timestamptz(6)
+  ended_at       DateTime? @db.Timestamptz(6)
+
+  @@index([parent_user_id, status], map: "parent_links_parent")
+}
+
+model parent_link_invites {
+  id             String   @id @db.Uuid
+  token          String   @unique
+  kind           String   @default("TEEN_SIGNUP")
+  teen_user_id   String?  @db.Uuid
+  parent_user_id String?  @db.Uuid
+  player_id      String?  @db.Uuid
+  phone          String
+  status         String   @default("PENDING")
+  expires_at     DateTime @db.Timestamptz(6)
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status, expires_at], map: "parent_link_invites_open")
 }
