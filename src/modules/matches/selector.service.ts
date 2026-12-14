@@ -11,6 +11,7 @@ import { bandOf } from '../assessments/summary.service';
 import { dateStr } from '../me/presenters';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MatchViewService } from './match-view.service';
+import { activeParentId } from '../../domain/teen';
 import { PlayerStatsService } from './player-stats.service';
 
 const applySchema = z.object({ orgName: z.string().trim().min(2).max(80) });
@@ -157,22 +158,35 @@ export class SelectorService {
       where: { selector_user_id_player_id: { selector_user_id: user.id, player_id: p.id } }, update: { status: 'PENDING', message: b.message ?? null, decided_at: null, decided_by: null, created_at: this.clock.now() },
       create: { id: newId(), selector_user_id: user.id, player_id: p.id, message: b.message ?? null }, include: this.reqInclude,
     });
-    await this.notifications.notify({ userId: p.owner_user_id, event: 'CONTACT_REQUEST', title: 'A selector wants to contact you', body: 'Open the request to accept or decline. Nothing is shared until you accept.', deepLink: 'whistleup://contact-requests', dedupeKey: `CR:${r.id}:${this.clock.now().getTime()}` }).catch(() => undefined);
+    await this.notifications.notify({ userId: await this.deciderOf(p.owner_user_id), event: 'CONTACT_REQUEST', title: 'A selector wants to contact you', body: 'Open the request to accept or decline. Nothing is shared until you accept.', deepLink: 'whistleup://contact-requests', dedupeKey: `CR:${r.id}:${this.clock.now().getTime()}` }).catch(() => undefined);
     return this.reqDto(r, 'SELECTOR', pub, user.id);
   }
+  /** D-204: requests for a teen go to the linked parent, never to the teen */
+  /** the caller's own account plus the teens it is the linked parent of */
+  private async ownedBy(userId: string) {
+    return [userId, ...(await this.prisma.parent_links.findMany({ where: { parent_user_id: userId, status: 'ACTIVE' }, select: { teen_user_id: true } })).map((l) => l.teen_user_id)];
+  }
+  private async deciderOf(ownerId: string) { return (await activeParentId(this.prisma, ownerId)) ?? ownerId; }
   async myRequests(user: AuthUser) {
     const rs = await this.prisma.contact_requests.findMany({ where: { selector_user_id: user.id }, include: this.reqInclude, orderBy: { created_at: 'desc' } });
     const pub = await this.view.publicSet(rs.map((r) => r.player_id));
+    for (const r of rs) { // the shared number of a teen is the parent's (D-204)
+      const parentId = r.players.users.age_status !== 'ADULT' ? await activeParentId(this.prisma, r.players.owner_user_id) : null;
+      const parent = parentId ? await this.prisma.users.findUnique({ where: { id: parentId } }) : null;
+      if (parent) r.players.users = parent as any;
+    }
     return rs.map((r) => this.reqDto(r, 'SELECTOR', pub, user.id));
   }
   /** requests for the caller's players (a parent sees their children's) */
   async inbox(user: AuthUser, status?: string) {
-    const rs = await this.prisma.contact_requests.findMany({ where: { players: { owner_user_id: user.id }, ...(status ? { status } : {}) }, include: this.reqInclude, orderBy: { created_at: 'desc' } });
+    if (user.ageStatus && user.ageStatus !== 'ADULT') return []; // a teen never sees selector requests; the parent does
+    const rs = await this.prisma.contact_requests.findMany({ where: { players: { owner_user_id: { in: await this.ownedBy(user.id) } }, ...(status ? { status } : {}) }, include: this.reqInclude, orderBy: { created_at: 'desc' } });
     return rs.map((r) => this.reqDto(r, 'OWNER', new Set(), user.id));
   }
   async respond(user: AuthUser, id: string, raw: unknown) {
     const b = parse(z.object({ accept: z.boolean() }), raw);
-    const r = await this.prisma.contact_requests.findFirst({ where: { id, players: { owner_user_id: user.id } }, include: this.reqInclude });
+    if (user.ageStatus && user.ageStatus !== 'ADULT') throw new AppError('TEEN_RESTRICTED', 'A parent answers contact requests', 403);
+    const r = await this.prisma.contact_requests.findFirst({ where: { id, players: { owner_user_id: { in: await this.ownedBy(user.id) } } }, include: this.reqInclude });
     if (!r) throw new AppError('NOT_FOUND', 'Request not found', 404);
     if (r.status !== 'PENDING') throw new AppError('CONFLICT', `The request was already ${r.status}`, 409);
     const minor = ageOn(dateStr(r.players.dob), this.clock.now()) < 18;

@@ -53,7 +53,8 @@ export class PlayerStatsService {
     const city = p.cities ?? p.users.cities ?? null;
     return {
       playerId: id, sportCode: q.sportCode, displayName: label.displayName,
-      userId: p.is_self && ageOn(dateStr(p.dob), this.clock.now()) >= 18 ? p.owner_user_id : null,
+      // minors, including teens with their own login, never expose a user id publicly (CC-27, D-204)
+      userId: p.is_self && ageOn(dateStr(p.dob), this.clock.now()) >= 18 && p.users?.age_status === 'ADULT' ? p.owner_user_id : null,
       rating: c && c.rated_matches > 0 ? Math.round(c.rating) : null, provisional: (c?.rated_matches ?? 0) < PROVISIONAL_MATCHES, ratedMatches: c?.rated_matches ?? 0,
       matches, wins: c?.wins ?? 0, losses: c?.losses ?? 0, winRate: matches ? Math.round(((c?.wins ?? 0) / matches) * 1000) / 1000 : 0,
       gamesFor: c?.games_for ?? 0, gamesAgainst: c?.games_against ?? 0, pointsFor: c?.points_for ?? 0, pointsAgainst: c?.points_against ?? 0,
@@ -127,7 +128,7 @@ export class PlayerStatsService {
     const career = ps.length ? await this.prisma.player_career_stats.findMany({ where: { player_id: { in: ps.map((p) => p.id) }, ...(sportCode ? { sport_code: sportCode } : {}) } }) : [];
     return ps.map((p) => {
       const l = this.view.label(p, viewerId, pub); const c = career.find((x) => x.player_id === p.id);
-      return { playerId: p.id, displayName: l.displayName, initials: l.initials, cityName: (p.cities ?? p.users?.cities)?.name ?? null, rating: c && c.rated_matches > 0 ? Math.round(c.rating) : null, avatarUrl: null, userId: p.is_self && ageOn(dateStr(p.dob), this.clock.now()) >= 18 ? p.owner_user_id : null };
+      return { playerId: p.id, displayName: l.displayName, initials: l.initials, cityName: (p.cities ?? p.users?.cities)?.name ?? null, rating: c && c.rated_matches > 0 ? Math.round(c.rating) : null, avatarUrl: null, userId: p.is_self && ageOn(dateStr(p.dob), this.clock.now()) >= 18 && p.users?.age_status === 'ADULT' ? p.owner_user_id : null };
     });
   }
 

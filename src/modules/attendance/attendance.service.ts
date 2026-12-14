@@ -128,10 +128,15 @@ export class AttendanceService {
   private async notifyParents(s: any, changed: { playerId: string; status: string }[], byPlayer: Map<string, any>) {
     for (const c of changed) {
       const p = byPlayer.get(c.playerId)!.players;
-      if (p.is_self) continue; // adults are not notified about themselves
+      let to: string | null = p.owner_user_id;
+      if (p.is_self) { // adults are not notified about themselves; a teen's parent is (D-204)
+        const link = await this.prisma.parent_links.findFirst({ where: { teen_user_id: p.owner_user_id, status: 'ACTIVE' } });
+        to = link?.parent_user_id ?? null;
+      }
+      if (!to) continue;
       const what = s.batches?.title ?? '1-on-1 session';
       await this.notifications.notify({
-        userId: p.owner_user_id, event: 'ATTENDANCE_MARKED',
+        userId: to, event: 'ATTENDANCE_MARKED',
         title: c.status === 'PRESENT' ? `${p.first_name} was marked present` : `${p.first_name} was marked absent`,
         body: `${what} on ${istDateOf(s.starts_at)}.`, deepLink: `khelveer://sessions/${s.id}`,
       });

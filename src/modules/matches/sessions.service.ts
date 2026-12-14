@@ -208,14 +208,29 @@ export class SessionsService {
     const f = await this.prisma.follows.upsert({ where: { user_id_target_type_target_id: { user_id: user.id, target_type: type, target_id: id } }, update: {}, create: { id: newId(), user_id: user.id, target_type: type, target_id: id } });
     return { id: f.id, targetType: type, targetId: id, name, createdAt: f.created_at.toISOString() };
   }
-  /** follow a player (their account): only adults with a self player; minors' follows and profiles stay private */
+  /** follow a player (their account): adults with a self player; a teen only by accepted teammates / session members (D-204). Managed children stay private. */
   async followUser(user: AuthUser, id: string) {
     const t = await this.prisma.users.findFirst({ where: { id, deleted_at: null, is_suspended: false }, include: { players: { where: { is_self: true, deleted_at: null } } } });
     const self = t?.players[0];
-    if (!t || !self || ageOn(self.dob.toISOString().slice(0, 10), this.clock.now()) < 18) throw new AppError('NOT_FOUND', 'Player not found', 404);
+    const teen = t?.age_status === 'TEEN_ACTIVE';
+    if (!t || !self) throw new AppError('NOT_FOUND', 'Player not found', 404);
+    if (teen ? !(await this.isTeammateOf(user.id, t.id)) : ageOn(self.dob.toISOString().slice(0, 10), this.clock.now()) < 18) throw new AppError('NOT_FOUND', 'Player not found', 404);
     if (t.id === user.id) throw new AppError('CONFLICT', 'You cannot follow yourself', 409);
     const f = await this.prisma.follows.upsert({ where: { user_id_target_type_target_id: { user_id: user.id, target_type: 'USER', target_id: id } }, update: {}, create: { id: newId(), user_id: user.id, target_type: 'USER', target_id: id } });
     return { id: f.id, targetType: 'USER', targetId: id, name: `${self.first_name} ${self.last_name.charAt(0)}.`, createdAt: f.created_at.toISOString() };
+  }
+  /** the viewer shares an accepted match slot or an accepted session membership with the teen */
+  private async isTeammateOf(viewerId: string, teenUserId: string) {
+    const mine = (await this.prisma.players.findMany({ where: { owner_user_id: viewerId, deleted_at: null }, select: { id: true } })).map((p) => p.id);
+    const theirs = (await this.prisma.players.findMany({ where: { owner_user_id: teenUserId, is_self: true, deleted_at: null }, select: { id: true } })).map((p) => p.id);
+    if (mine.length && theirs.length) {
+      const t = await this.prisma.match_side_players.findMany({ where: { player_id: { in: theirs }, status: 'ACCEPTED' }, select: { match_id: true } });
+      if (t.length && (await this.prisma.match_side_players.count({ where: { match_id: { in: t.map((x) => x.match_id) }, player_id: { in: mine }, status: 'ACCEPTED' } })) > 0) return true;
+    }
+    const ts = await this.prisma.session_members.findMany({ where: { user_id: teenUserId, status: 'ACCEPTED' }, select: { session_id: true } });
+    if (!ts.length) return false;
+    const ids = ts.map((x) => x.session_id);
+    return (await this.prisma.session_members.count({ where: { user_id: viewerId, status: 'ACCEPTED', session_id: { in: ids } } })) + (await this.prisma.play_sessions.count({ where: { id: { in: ids }, creator_id: viewerId } })) > 0;
   }
   followSession(u: AuthUser, id: string) { return this.follow(u, 'SESSION', id); }
   followCompetition(u: AuthUser, id: string) { return this.follow(u, 'TOURNAMENT', id); }

@@ -9,6 +9,7 @@ import { PrismaService } from '../../common/prisma.service';
 import { AppError } from '../../common/problem';
 import { parse } from '../../common/validation';
 import { maskContact } from '../../domain/contact-mask';
+import { activeParentId } from '../../domain/teen';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PlayersService } from '../players/players.service';
 
@@ -38,9 +39,18 @@ export class ChatService {
   private async mine(user: AuthUser, threadId: string) {
     const t = await this.prisma.chat_threads.findUnique({ where: { id: threadId }, include: { coaches: true } });
     if (!t) throw new AppError('NOT_FOUND', 'Thread not found', 404);
-    const isMember = t.member_user_id === user.id; const isCoach = t.coaches.user_id === user.id;
+    const isMember = t.member_user_id === user.id || t.participant_user_ids.includes(user.id); const isCoach = t.coaches.user_id === user.id;
     if (!isMember && !isCoach) throw new AppError('NOT_FOUND', 'Thread not found', 404);
     return { t, isCoach: isCoach && !isMember };
+  }
+
+  /** BR-42, D-204: a thread with a teen is held by the linked parent; the teen is an extra participant in the shared thread. */
+  private async holder(memberUserId: string): Promise<{ memberUserId: string; extra: string[] }> {
+    const m = await this.prisma.users.findUnique({ where: { id: memberUserId }, select: { age_status: true } });
+    if (!m || m.age_status === 'ADULT') return { memberUserId, extra: [] };
+    const parent = await activeParentId(this.prisma, memberUserId);
+    if (!parent) throw new AppError('NOT_FOUND', 'Member not found', 404); // pending or frozen teens cannot chat
+    return { memberUserId: parent, extra: [memberUserId] };
   }
 
   /** BR-03 for chat: the coach has (or had within 180 days) a relationship with any player owned by this member. */
@@ -78,24 +88,30 @@ export class ChatService {
   async start(user: AuthUser, raw: unknown) {
     const b = parse(startSchema, raw);
     if (b.sportCode && !(await this.prisma.sports.findUnique({ where: { code: b.sportCode } }))) throw new AppError('VALIDATION_FAILED', 'Unknown sport', 422, [{ field: 'sportCode', message: 'unknown sport' }]);
-    let coachId: string; let memberUserId: string;
+    let coachId: string; let memberUserId: string; let extra: string[] = [];
     if (b.coachId) {
       const c = await this.prisma.coaches.findUnique({ where: { id: b.coachId }, include: { users: true } });
       if (!c || !c.first_verified_at || c.users.is_suspended || c.users.deleted_at) throw new AppError('NOT_FOUND', 'Coach not found', 404);
       if (c.user_id === user.id) throw new AppError('VALIDATION_FAILED', 'You cannot message yourself', 422);
       coachId = c.id; memberUserId = user.id;
+      ({ memberUserId, extra } = await this.holder(memberUserId));
     } else {
       const me = await this.prisma.coaches.findUnique({ where: { user_id: user.id } });
       if (!me || !user.roles.includes('COACH')) throw new AppError('FORBIDDEN', 'Only coaches can start a chat with a member', 403);
       const member = await this.prisma.users.findFirst({ where: { id: b.memberUserId!, deleted_at: null } });
       if (!member || member.id === user.id || !(await this.coachKnowsMember(me.id, member.id))) throw new AppError('NOT_FOUND', 'Member not found', 404); // BR-03/BR-42
       coachId = me.id; memberUserId = member.id;
+      ({ memberUserId, extra } = await this.holder(memberUserId));
     }
     const existing = await this.prisma.chat_threads.findUnique({ where: { coach_id_member_user_id: { coach_id: coachId, member_user_id: memberUserId } }, include: { coaches: true } });
-    if (existing) return this.dto(existing, user.id);
+    if (existing) {
+      const add = extra.filter((x) => !existing.participant_user_ids.includes(x));
+      if (add.length) existing.participant_user_ids = (await this.prisma.chat_threads.update({ where: { id: existing.id }, data: { participant_user_ids: [...existing.participant_user_ids, ...add] } })).participant_user_ids;
+      return this.dto(existing, user.id);
+    }
     const now = this.clock.now();
     const t = await this.prisma.chat_threads.create({
-      data: { id: newId(), coach_id: coachId, member_user_id: memberUserId, sport_code: b.sportCode ?? null, started_by_user_id: user.id, last_message_at: now, created_at: now },
+      data: { id: newId(), coach_id: coachId, member_user_id: memberUserId, sport_code: b.sportCode ?? null, started_by_user_id: user.id, last_message_at: now, created_at: now, participant_user_ids: extra },
       include: { coaches: true },
     }).catch(async (e) => { // concurrent double start
       if (e?.code !== 'P2002') throw e;
@@ -108,7 +124,7 @@ export class ChatService {
     const c = page.cursor;
     const rows = await this.prisma.chat_threads.findMany({
       where: {
-        OR: [{ member_user_id: user.id }, { coaches: { user_id: user.id } }],
+        OR: [{ member_user_id: user.id }, { participant_user_ids: { has: user.id } }, { coaches: { user_id: user.id } }],
         ...(c ? { AND: [{ OR: [{ last_message_at: { lt: new Date(c.t) } }, { last_message_at: new Date(c.t), id: { lt: c.id } }] }] } : {}),
       },
       orderBy: [{ last_message_at: 'desc' }, { id: 'desc' }], take: page.limit + 1, include: { coaches: true },
@@ -157,10 +173,12 @@ export class ChatService {
       where: { id: t.id },
       data: { last_message_at: now, ...(isCoach && !t.first_response_at && t.started_by_user_id !== user.id ? { first_response_at: now } : {}) },
     });
-    const recipient = isCoach ? t.member_user_id : t.coaches.user_id;
+    const recipients = isCoach ? [t.member_user_id, ...t.participant_user_ids] : [t.coaches.user_id, ...[t.member_user_id, ...t.participant_user_ids].filter((x: string) => x !== user.id)];
     const sender = isCoach ? t.coaches.display_name : ((await this.prisma.users.findUnique({ where: { id: user.id } }))?.name?.trim() || 'A member');
-    await this.notifications.notify({ userId: recipient, event: 'MESSAGE_NEW', title: `New message from ${sender}`, body: m.body ? (m.body.length > 80 ? `${m.body.slice(0, 77)}...` : m.body) : 'Sent an image', deepLink: `khelveer://chat/${t.id}` })
-      .catch(() => undefined);
+    for (const recipient of recipients) {
+      await this.notifications.notify({ userId: recipient, event: 'MESSAGE_NEW', title: `New message from ${sender}`, body: m.body ? (m.body.length > 80 ? `${m.body.slice(0, 77)}...` : m.body) : 'Sent an image', deepLink: `khelveer://chat/${t.id}` })
+        .catch(() => undefined);
+    }
     return this.msgDto(m, user.id);
   }
 

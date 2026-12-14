@@ -59,7 +59,9 @@ export class VolleyballService {
   private isMinor(p: { dob: Date }) { return ageOn(dateStr(p.dob), this.clock.now()) < 18; }
   private async ensureConsent(player: { id: string; dob: Date }, ownerId: string) {
     if (!this.isMinor(player)) return;
-    const c = await this.prisma.consents.findFirst({ where: { player_id: player.id, type: 'DATA_PROCESSING', parent_user_id: ownerId }, orderBy: { created_at: 'desc' } });
+    // a teen's consent is granted by the linked parent (D-203); a managed child's by the owning parent
+    const teenOwner = (await this.prisma.parent_links.count({ where: { teen_user_id: ownerId, status: 'ACTIVE' } })) > 0;
+    const c = await this.prisma.consents.findFirst({ where: { player_id: player.id, type: 'DATA_PROCESSING', ...(teenOwner ? {} : { parent_user_id: ownerId }) }, orderBy: { created_at: 'desc' } });
     if (!c?.granted) throw new AppError('CONSENT_REQUIRED', 'Parent consent is needed before a minor can play a match', 422);
   }
 
