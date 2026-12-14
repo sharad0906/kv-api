@@ -5,7 +5,7 @@ import { PrismaService } from './prisma.service';
 import { TokenService } from '../modules/auth/token.service';
 
 export type Role = 'STUDENT' | 'PARENT' | 'COACH' | 'ACADEMY_ADMIN' | 'PLATFORM_ADMIN' | 'SELECTOR';
-export interface AuthUser { id: string; roles: Role[]; sid: string; activeRole?: Role }
+export interface AuthUser { id: string; roles: Role[]; sid: string; activeRole?: Role; ageStatus?: string }
 
 export const IS_PUBLIC = 'isPublic';
 export const Public = () => SetMetadata(IS_PUBLIC, true);
@@ -19,6 +19,19 @@ export const CurrentUser = createParamDecorator((_d: unknown, ctx: ExecutionCont
 const ALL_ROLES: Role[] = ['STUDENT', 'PARENT', 'COACH', 'ACADEMY_ADMIN', 'PLATFORM_ADMIN', 'SELECTOR'];
 
 /** Global guard: verifies the bearer JWT, loads roles from DB, honours X-Active-Role. */
+/** Endpoints a TEEN_PENDING / TEEN_SUSPENDED account may call. */
+export function teenPendingAllowed(method: string, path: string): boolean {
+  if (path === '/me') return ['GET', 'PATCH', 'DELETE'].includes(method);
+  if (path === '/me/devices') return method === 'POST';
+  if (path === '/me/age-check' || path.startsWith('/me/teen/')) return method === 'POST';
+  return method === 'GET' && (path === '/cities' || path === '/sports' || path === '/geo/resolve');
+}
+/** Never for a teen: paying, AutoPay, refunds (the parent pays, D-206) and adult-only sign-ups (coach, academy, selector). */
+export function teenBlocked(method: string, path: string): boolean {
+  if (method === 'GET') return false;
+  return path === '/payments/orders' || path.startsWith('/autopay/') || path === '/refunds' || path === '/coach/profile' || path === '/selector/apply' || (path === '/academies' && method === 'POST');
+}
+
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(private readonly reflector: Reflector, private readonly tokens: TokenService, private readonly prisma: PrismaService) {}
@@ -40,7 +53,15 @@ export class AuthGuard implements CanActivate {
       }
       activeRole = header as Role;
     }
-    req.user = { id: user.id, roles, sid: claims.sid, activeRole } satisfies AuthUser;
+    if (user.age_status !== 'ADULT') {
+      // D-203..208: consent is server-enforced. A pending/suspended teen reaches only the onboarding and account endpoints;
+      // every teen is kept off payment methods and adult-only onboarding.
+      const path = String(req.originalUrl ?? req.url ?? '').split('?')[0].replace(/^\/v1(?=\/)/, '');
+      const blocked = user.age_status !== 'TEEN_ACTIVE' && !teenPendingAllowed(req.method, path);
+      if (blocked) throw new AppError('CONSENT_REQUIRED', user.age_status === 'TEEN_SUSPENDED' ? 'Your account is frozen: parent consent was withdrawn' : 'Parent approval is pending', 403);
+      if (teenBlocked(req.method, path)) throw new AppError('TEEN_RESTRICTED', 'Not available on a teen account', 403);
+    }
+    req.user = { id: user.id, roles, sid: claims.sid, activeRole, ageStatus: user.age_status } satisfies AuthUser;
     return true;
   }
 }

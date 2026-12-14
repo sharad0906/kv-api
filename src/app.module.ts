@@ -37,6 +37,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { DocsController } from './modules/docs/docs.controller';
 import { HealthController } from './modules/health/health.controller';
 import { MeModule } from './modules/me/me.module';
+import { TeensModule } from './modules/teens/teens.module';
 import { ReferenceModule } from './modules/reference/reference.module';
 
 @Global()
@@ -47,7 +48,7 @@ import { ReferenceModule } from './modules/reference/reference.module';
 class CoreModule {}
 
 @Module({
-  imports: [CoreModule, AdaptersModule, NotificationsModule, WebhooksModule, AuthModule, PlayersModule, MeModule, ReferenceModule, CoachModule, VenuesModule, AdminModule, BatchesModule, SlotsModule, ScheduleModule, BookingsModule, SearchModule, EnrolmentsModule, PaymentsModule, StudentModule, AttendanceModule, ChatModule, AssessmentsModule, ReviewsModule, CoachDashboardModule, ScoresModule, DpdpModule, AcademiesModule, MatchesModule],
+  imports: [CoreModule, AdaptersModule, NotificationsModule, WebhooksModule, AuthModule, PlayersModule, MeModule, TeensModule, ReferenceModule, CoachModule, VenuesModule, AdminModule, BatchesModule, SlotsModule, ScheduleModule, BookingsModule, SearchModule, EnrolmentsModule, PaymentsModule, StudentModule, AttendanceModule, ChatModule, AssessmentsModule, ReviewsModule, CoachDashboardModule, ScoresModule, DpdpModule, AcademiesModule, MatchesModule],
   controllers: [HealthController, DocsController],
   providers: [
     { provide: APP_FILTER, useClass: ProblemFilter },

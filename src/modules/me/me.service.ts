@@ -97,6 +97,8 @@ export class MeService {
       roles: u.user_roles.map((r) => r.role),
       ...(u.last_active_role ? { lastActiveRole: u.last_active_role } : {}),
       kycStatus: u.kyc_status,
+      ageStatus: u.age_status,
+      parentLinked: u.age_status === 'TEEN_ACTIVE' && (await this.prisma.parent_links.count({ where: { teen_user_id: u.id, status: 'ACTIVE' } })) > 0,
       whatsappOptIn: u.whatsapp_opt_in,
       sportCodes: sports.map((s) => s.sport_code),
       players: playerDtos,
@@ -157,12 +159,16 @@ export class MeService {
     if (b.role === 'PLATFORM_ADMIN') throw new AppError('FORBIDDEN', 'PLATFORM_ADMIN cannot be self-assigned', 403);
     const now = this.clock.now();
     const me = await this.prisma.users.findUniqueOrThrow({ where: { id: user.id } });
+    if (me.age_status !== 'ADULT' && b.role !== 'STUDENT') throw new AppError('TEEN_RESTRICTED', 'Coach and academy accounts are for adults', 403);
     if (b.role === 'STUDENT') {
       const existing = await this.prisma.players.findFirst({ where: { owner_user_id: user.id, is_self: true, deleted_at: null } });
       if (!existing) {
         if (!b.selfPlayer) throw new AppError('VALIDATION_FAILED', 'selfPlayer is required for STUDENT', 422, [{ field: 'selfPlayer', message: 'required' }]);
         const sp = b.selfPlayer;
-        if (ageOn(sp.dob, now) < 18) throw new AppError('AGE_UNDER_18', 'Ask a parent to sign up and add you', 422);
+        // U18 (D-203): 13-17 sign up through POST /me/age-check + parent approval; under 13 stays parent-managed
+        const age = ageOn(sp.dob, now);
+        if (age < 13) throw new AppError('AGE_UNDER_18', 'Ask a parent to sign up and add you', 422);
+        if (age < 18) throw new AppError('AGE_CHECK_REQUIRED', 'Use POST /me/age-check, then ask a parent to approve', 422);
         await this.validateSports(sp.sports?.map((s) => s.sportCode) ?? []);
         if (sp.cityId) await this.assertCity(sp.cityId);
         const id = newId();

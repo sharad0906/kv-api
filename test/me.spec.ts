@@ -58,7 +58,9 @@ describe('me (US-AUTH-02, US-SPORT-01)', () => {
   it('under-18 player is refused with AGE_UNDER_18 (BR-11/40)', async () => {
     const s = await login(ctx);
     const dob = new Date(Date.now() - 16 * 365.25 * 86400_000).toISOString().slice(0, 10);
-    expectProblem(await ctx.http().post('/v1/me/roles').set(s.auth).send({ role: 'STUDENT', selfPlayer: { ...adult, dob } }), 422, 'AGE_UNDER_18');
+    expectProblem(await ctx.http().post('/v1/me/roles').set(s.auth).send({ role: 'STUDENT', selfPlayer: { ...adult, dob } }), 422, 'AGE_CHECK_REQUIRED'); // 13-17: teen flow (U18)
+    const kid = new Date(Date.now() - 11 * 365.25 * 86400_000).toISOString().slice(0, 10);
+    expectProblem(await ctx.http().post('/v1/me/roles').set(s.auth).send({ role: 'STUDENT', selfPlayer: { ...adult, dob: kid } }), 422, 'AGE_UNDER_18');
     const me = await ctx.http().get('/v1/me').set(s.auth).expect(200);
     expect(me.body.roles).toEqual([]);
   });
