@@ -100,6 +100,13 @@ export class DpdpService implements OnModuleInit {
     }
     const users = opts.playerId ? [] : await this.prisma.users.findMany({ where: { deleted_at: { lte: cutoff }, NOT: { phone_e164: { startsWith: 'X' } }, ...(opts.userId ? { id: opts.userId } : {}) } });
     for (const u of users) { children += await this.purgeUser(u.id, now); accounts++; }
+    // D-207: a teen whose parent revoked consent is purged like a deleted account after 30 days
+    const revoked = opts.playerId ? [] : await this.prisma.parent_links.findMany({ where: { status: 'REVOKED', revoked_at: { lte: cutoff }, ...(opts.userId ? { teen_user_id: opts.userId } : {}) } });
+    for (const l of revoked) {
+      const t = await this.prisma.users.findUnique({ where: { id: l.teen_user_id } });
+      if (!t || t.phone_e164.startsWith('X')) continue;
+      children += await this.purgeUser(t.id, now); accounts++;
+    }
     return { accounts, children };
   }
 

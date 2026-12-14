@@ -13,6 +13,7 @@ import { LeaderboardsService } from '../modules/scores/leaderboards.service';
 import { PayoutsService } from '../modules/payments/payouts.service';
 import { DpdpService } from '../modules/dpdp/dpdp.service';
 import { SettleService } from '../modules/matches/settle.service';
+import { TeensService } from '../modules/teens/teens.service';
 import { SessionsService } from '../modules/batches/sessions.service';
 
 export const SCHEDULED_QUEUE = 'scheduled';
@@ -42,4 +43,6 @@ export const SCHEDULED_JOBS: ScheduledJob[] = [
   { name: 'player-ratings', cron: '0 2 * * *', run: (app) => app.get(RatingsService).recomputeAll() }, // BR-22 nightly
   { name: 'match-auto-confirm', cron: '*/15 * * * *', run: (app) => app.get(SettleService).autoConfirmDue() }, // Phase 2: 48 h unanswered results
   { name: 'badges', cron: '30 2 * * *', run: (app) => app.get(BadgesService).nightly() }, // BR-48 nightly
+  { name: 'parent-invite-expiry', cron: '*/15 * * * *', run: (app) => app.get(TeensService).expireInvites() }, // D-203 invites lapse after 48 h
+  { name: 'teen-birthdays', cron: '15 6 * * *', run: (app) => app.get(TeensService).birthdays() }, // 13th: prompt the parent; 18th: convert to an adult account
 ];
