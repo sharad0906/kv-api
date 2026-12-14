@@ -34,7 +34,8 @@ describe('payouts: weekly build (BR-39), commission (BR-37), approval, settlemen
   it('build: one payout per coach for payments up to Monday, net of commission, GST and refunds; idempotent; statement served', async () => {
     const { coach, paymentId } = await coachWithPayment();
     await ctx.prisma.refunds.create({ data: { id: newId(), payment_id: paymentId, computed_paise: 50000, approved_paise: 50000, status: 'PROCESSED' } });
-    expect(await svc().build({ coachId: coach.coachId })).toBe(0); // nothing is old enough yet: this week's Monday cutoff is in the past
+    ctx.clock.freeze(new Date('2020-01-01T06:00:00Z')); // a fixed Wednesday, so the result never depends on today's weekday
+    expect(await svc().build({ coachId: coach.coachId })).toBe(0); // nothing is old enough yet: the payment is after that week's Monday cutoff
     later();
     try {
       expect(await svc().build({ coachId: coach.coachId })).toBe(1);
